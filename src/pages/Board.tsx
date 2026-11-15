@@ -39,7 +39,11 @@ export default function Board() {
     if (assignee === "none") q = q.is("assignee_id", null);
     else if (assignee) q = q.eq("assignee_id", assignee);
     const { data, error } = await q.order("position");
-    if (error) toast(errorMessage(error), "error");
+    if (error) {
+      toast(errorMessage(error), "error");
+      setTasks((prev) => prev ?? []); // keep what's on screen
+      return;
+    }
     setTasks((data as Task[]) ?? []);
   }, [project, assignee, toast]);
 

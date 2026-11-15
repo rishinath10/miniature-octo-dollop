@@ -21,6 +21,17 @@ The internal clock-in and project tracker for DDS Marine Energy Services. It is 
 | Settings | Super admin: work days, hours, late grace, lunch window, ping rules (saved for Phase 2). |
 | Staff | Super admin: add people, change role or work mode, reset password, deactivate/reactivate. |
 
+## Reliability and ease-of-use refinements
+
+- **First sign-in:** anyone given a temporary password must choose their own before using the app (also after an admin reset).
+- **Forgotten clock-outs:** a record left open for 16 hours is closed automatically at the configured end time and flagged "Forgot". The staff member is told on My Day, the admin sees it under *Needs attention*, and clocking in the next day is never blocked.
+- **Attendance corrections:** admins can add a missing day or correct times. A reason is required, and every change is kept (who, when, why, before and after). Staff can see that their record was corrected.
+- **CSV export** of the attendance list (opens in Excel).
+- **Needs attention** on the Live page: not clocked in yet, late, idle, forgot to clock out, overdue tasks.
+- **Bad connections:** an offline notice, clock buttons disabled while offline, one automatic retry, and no false error if the reply was lost. Pages keep showing the last data if a refresh fails, with a *Try again* button. Live updates catch up after the phone sleeps or the network returns.
+- **No blank screens:** a crash shows a reload screen.
+- **Phone use:** status is changed by tapping a pill in the task panel, a *Start* button on My Day tasks, in-app confirmation dialogs, 44px touch targets, and 16px fields so iPhones don't zoom.
+
 ## How it's built
 
 ```
@@ -91,7 +102,7 @@ Demo logins (local only), all with password `password123`: `rishi@dds.test` (sup
 ### Tests
 
 ```bash
-npm run test:db      # pgTAP: 84 tests covering roles, RLS, attendance rules, activity log, recurrence
+npm run test:db      # pgTAP: 109 tests covering roles, RLS, attendance rules, activity log, recurrence
 npm run typecheck
 SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... npm run smoke   # end-to-end against the local stack
 ```

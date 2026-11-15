@@ -93,6 +93,8 @@ Deno.serve(async (req) => {
           user_metadata: { full_name },
         });
         if (error) throw new HttpError(400, error.message);
+        // They were given a temporary password: the app asks for a new one at first sign-in.
+        await admin.from("profiles").update({ must_change_password: true }).eq("id", data.user.id);
         return json({ user_id: data.user.id });
       }
 
@@ -140,6 +142,9 @@ Deno.serve(async (req) => {
           password: password(body.password),
         });
         if (error) throw new HttpError(400, error.message);
+        if (user_id !== userData.user.id) {
+          await admin.from("profiles").update({ must_change_password: true }).eq("id", user_id);
+        }
         return json({ ok: true });
       }
 

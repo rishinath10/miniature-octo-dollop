@@ -5,11 +5,12 @@ import { adminUsers, errorMessage, supabase } from "../lib/supabase";
 import { ago } from "../lib/time";
 import { ROLE_LABEL, type Profile, type Role, type WorkMode } from "../lib/types";
 import { IconPlus } from "../components/icons";
-import { Field, Modal, PageHeader, Spinner, useToast } from "../components/ui";
+import { Avatar, Field, Modal, PageHeader, Spinner, useConfirm, useToast } from "../components/ui";
 
 export default function Staff() {
   const { profile: me, refresh } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const [rows, setRows] = useState<Profile[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -22,7 +23,7 @@ export default function Staff() {
   useRealtime(["profiles"], load, "staff");
 
   const toggleActive = async (p: Profile) => {
-    if (p.is_active && !confirm(`Deactivate ${p.full_name}? They will be signed out and unable to sign in. Their history is kept.`)) return;
+    if (p.is_active && !(await confirm({ title: `Deactivate ${p.full_name}?`, body: "They lose access straight away and can't sign in. Their attendance and task history is kept, and you can reactivate them later.", confirmLabel: "Deactivate", danger: true }))) return;
     try {
       await adminUsers({ action: "update", user_id: p.id, is_active: !p.is_active });
       toast(p.is_active ? "Deactivated" : "Reactivated");
@@ -41,6 +42,7 @@ export default function Staff() {
       <div className="card divide-y divide-cream-200">
         {rows.map((p) => (
           <div key={p.id} className={`flex flex-wrap items-center gap-3 p-4 ${p.is_active ? "" : "opacity-50"}`}>
+            <Avatar name={p.full_name} />
             <div className="min-w-0 flex-1">
               <div className="font-semibold">{p.full_name} {p.id === me?.id && <span className="text-xs text-navy/50">(you)</span>}</div>
               <div className="truncate text-sm text-navy/60">{p.email}</div>
@@ -49,6 +51,7 @@ export default function Staff() {
               <span className="chip bg-navy-50 text-navy">{ROLE_LABEL[p.role]}</span>
               <span className="chip bg-cream text-navy/70">{p.work_mode === "wfh" ? "WFH" : "Office"}</span>
               {!p.is_active && <span className="chip bg-slate-200 text-slate-600">Inactive</span>}
+              {p.is_active && p.must_change_password && <span className="chip bg-amber-100 text-amber-800" title="Hasn't signed in and chosen a password yet">Not signed in yet</span>}
               <span className="text-navy/50">active {ago(p.last_activity_at)}</span>
             </div>
             <div className="flex gap-1">
@@ -102,7 +105,7 @@ function AddModal({ open, onClose, onSaved }: { open: boolean; onClose: () => vo
     <Modal open={open} onClose={onClose} title="Add person">
       {created ? (
         <div className="space-y-3 text-sm">
-          <p>Account created. Send these sign-in details to them privately, and ask them to change the password under <b>Account</b>.</p>
+          <p>Account created. Send these sign-in details to them privately. They'll be asked to choose their own password the first time they sign in.</p>
           <div className="rounded-lg bg-white p-3 font-mono ring-1 ring-black/5">
             <div>{window.location.origin}</div>
             <div>{created.email}</div>
@@ -129,7 +132,7 @@ function AddModal({ open, onClose, onSaved }: { open: boolean; onClose: () => vo
               </select>
             </Field>
           </div>
-          <Field label="Temporary password" hint="8+ characters. They should change it after first sign-in.">
+          <Field label="Temporary password" hint="8+ characters. They choose their own at first sign-in.">
             <input className="input font-mono" required minLength={8} value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
           </Field>
           <div className="flex justify-end gap-2 pt-2">
@@ -185,7 +188,7 @@ function EditModal({ person, onClose, onSaved }: { person: Profile | null; onClo
             </select>
           </Field>
         </div>
-        <Field label="Set a new password" hint="Leave empty to keep the current password.">
+        <Field label="Set a new password" hint="Leave empty to keep the current one. If you set one, they must choose a new password at next sign-in.">
           <input className="input" type="text" minLength={8} value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" />
         </Field>
         <div className="flex justify-end gap-2 pt-2">

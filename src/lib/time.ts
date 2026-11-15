@@ -1,4 +1,4 @@
-import { formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { differenceInMinutes, formatDistanceToNowStrict, parseISO } from "date-fns";
 
 /** Business timezone. Updated from settings once they load. */
@@ -63,3 +63,22 @@ export function addDaysYmd(ymd: string, days: number) {
 
 export const isOverdue = (t: { due_date: string | null; status: string }) =>
   !!t.due_date && t.status !== "done" && t.due_date < todayLocal();
+
+/** Current time of day in Malaysia as "HH:mm". */
+export const nowLocalHHmm = () => formatInTimeZone(new Date(), TZ, "HH:mm");
+
+/** ISO day of week (1 = Monday … 7 = Sunday) in Malaysia. */
+export const todayIsoDow = () => Number(formatInTimeZone(new Date(), TZ, "i"));
+
+/** A stored timestamp as "HH:mm" Malaysia time (for time inputs). */
+export const toHHmm = (d: string | null | undefined) => (d ? formatInTimeZone(toDate(d), TZ, "HH:mm") : "");
+
+/** Malaysia date + "HH:mm" → UTC ISO string. */
+export const localToIso = (ymd: string, hhmm: string) => fromZonedTime(`${ymd}T${hhmm}:00`, TZ).toISOString();
+
+/** "09:00:00" + minutes → "09:05" */
+export function addMinutesHHmm(t: string, mins: number) {
+  const [h, m] = t.split(":").map(Number);
+  const total = Math.min(h * 60 + m + mins, 23 * 60 + 59);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}

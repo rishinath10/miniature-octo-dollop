@@ -6,6 +6,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [show, setShow] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,19 +40,21 @@ export default function Login() {
             <input className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </label>
           <label className="block">
-            <span className="label">Password</span>
+            <span className="label flex justify-between">Password
+              <button type="button" className="normal-case tracking-normal text-gold-600" onClick={() => setShow((v) => !v)}>{show ? "Hide" : "Show"}</button>
+            </span>
             <input
               className="input"
-              type="password"
+              type={show ? "text" : "password"}
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
           </label>
-          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <button className="btn-primary w-full py-3 text-base" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
-          <p className="text-center text-xs text-navy/50">Accounts are created by your administrator.</p>
+          {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <button className="btn-primary h-12 w-full text-base" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+          <p className="text-center text-xs text-navy/50">Forgot your password? Ask your administrator to reset it.</p>
         </form>
       </div>
     </div>

@@ -18,6 +18,7 @@ export interface Profile {
   is_active: boolean;
   last_activity_at: string | null;
   last_activity_source: Source | null;
+  must_change_password: boolean;
   created_at: string;
 }
 
@@ -47,6 +48,17 @@ export interface Attendance {
   is_late: boolean;
   source_in: Source;
   source_out: Source | null;
+  auto_closed: boolean;
+  edited_at: string | null;
+  edited_by: string | null;
+}
+
+export interface AttendanceEdit {
+  id: string;
+  attendance_id: string;
+  edited_by: string | null;
+  reason: string;
+  created_at: string;
 }
 
 export interface Project {
@@ -134,6 +146,8 @@ export interface LiveStatus {
   current_project_name: string | null;
   tasks_done_today: number;
   tasks_open: number;
+  tasks_overdue: number;
+  forgot_clock_out: boolean;
 }
 
 export const STATUSES: { key: TaskStatus; label: string }[] = [

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { Component, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 export function Spinner({ className = "" }: { className?: string }) {
   return (
@@ -93,3 +93,95 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useToast = () => useContext(ToastCtx);
+
+// ---- Confirm dialog -------------------------------------------------------
+interface ConfirmOptions { title: string; body?: ReactNode; confirmLabel?: string; danger?: boolean }
+const ConfirmCtx = createContext<(o: ConfirmOptions) => Promise<boolean>>(async () => false);
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [opts, setOpts] = useState<ConfirmOptions | null>(null);
+  const resolver = useRef<(v: boolean) => void>();
+  const ask = useCallback((o: ConfirmOptions) => {
+    setOpts(o);
+    return new Promise<boolean>((resolve) => {
+      resolver.current = resolve;
+    });
+  }, []);
+  const answer = (v: boolean) => {
+    resolver.current?.(v);
+    setOpts(null);
+  };
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {opts && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-navy/50 p-4 sm:items-center" onMouseDown={() => answer(false)}>
+          <div role="alertdialog" aria-label={opts.title} className="pb-safe w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">{opts.title}</h2>
+            {opts.body && <div className="mt-2 text-sm text-navy/70">{opts.body}</div>}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button className="btn-ghost ring-1 ring-cream-200" onClick={() => answer(false)}>Cancel</button>
+              <button autoFocus className={opts.danger ? "btn-danger" : "btn-primary"} onClick={() => answer(true)}>
+                {opts.confirmLabel ?? "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+export const useConfirm = () => useContext(ConfirmCtx);
+
+// ---- Errors ---------------------------------------------------------------
+/** Shown when a page could not load (or refresh) its data. */
+export function LoadError({ message, onRetry, compact }: { message: string; onRetry: () => void; compact?: boolean }) {
+  return (
+    <div role="alert" className={`flex items-center gap-3 rounded-xl bg-red-50 text-sm text-red-800 ring-1 ring-red-200 ${compact ? "mb-3 px-3 py-2" : "p-4"}`}>
+      <span className="flex-1">{compact ? `Couldn't refresh: ${message}` : message}</span>
+      <button className="btn bg-white px-3 py-1.5 text-red-800 ring-1 ring-red-200" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
+/** Catches rendering crashes so people never see a blank screen. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error(error);
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="flex min-h-full flex-col items-center justify-center gap-3 p-8 text-center">
+        <img src="/icons/logo-256.png" alt="" className="h-16 w-16" />
+        <h1 className="text-xl font-bold">Something went wrong</h1>
+        <p className="max-w-xs text-sm text-navy/70">Your data is safe. Reload the app to carry on. If it keeps happening, tell your administrator.</p>
+        <button className="btn-primary" onClick={() => window.location.reload()}>Reload</button>
+      </div>
+    );
+  }
+}
+
+// ---- Avatar ---------------------------------------------------------------
+const AVATAR_COLORS = ["#0E2240", "#a97c2c", "#2563EB", "#059669", "#7C3AED", "#DB2777", "#0891B2", "#EA580C"];
+export function Avatar({ name, size = 40, dot }: { name: string; size?: number; dot?: string }) {
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+  let h = 0;
+  for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return (
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
+      <span
+        className="flex h-full w-full items-center justify-center rounded-full font-bold text-white"
+        style={{ background: AVATAR_COLORS[h % AVATAR_COLORS.length], fontSize: size * 0.38 }}
+        aria-hidden
+      >
+        {initials}
+      </span>
+      {dot && <span className={`absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white ${dot}`} />}
+    </span>
+  );
+}

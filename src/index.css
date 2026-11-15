@@ -17,32 +17,47 @@ body {
   background: var(--color-cream);
   color: var(--color-navy);
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* iOS zooms the page when a focused field's text is under 16px; keep fields at 16px on phones. */
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 /* Keep content clear of the iPhone home indicator. */
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 
-@utility card { @apply rounded-xl bg-white shadow-sm ring-1 ring-black/5; }
+@utility card { @apply rounded-2xl bg-white shadow-[0_1px_2px_rgba(14,34,64,0.06),0_6px_20px_-8px_rgba(14,34,64,0.12)] ring-1 ring-navy/5; }
 
 @utility input {
-    @apply w-full rounded-lg border border-cream-200 bg-white px-3 py-2 text-[15px] text-navy
-           outline-none focus:border-gold focus:ring-2 focus:ring-gold/30 disabled:bg-cream disabled:text-navy/60;
-  }
+  @apply min-h-11 w-full rounded-xl border border-cream-200 bg-white px-3 py-2 text-base text-navy
+         outline-none transition placeholder:text-navy/35 focus:border-gold focus:ring-4 focus:ring-gold/20
+         disabled:bg-cream disabled:text-navy/60;
+}
 
-@utility label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-navy/60; }
+@utility label { @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-navy/55; }
 
 @utility btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold
-           transition disabled:cursor-not-allowed disabled:opacity-40;
-  }
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold
+         transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40
+         focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-gold/40;
+}
 
-@utility btn-primary { @apply btn bg-navy text-cream hover:bg-navy-700; }
+@utility btn-primary { @apply btn bg-navy text-cream shadow-sm hover:bg-navy-700; }
 
-@utility btn-gold { @apply btn bg-gold text-navy hover:bg-gold-600 hover:text-white; }
+@utility btn-gold { @apply btn bg-gold text-navy shadow-sm hover:bg-gold-600 hover:text-white; }
 
 @utility btn-ghost { @apply btn text-navy hover:bg-navy/5; }
 
-@utility btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+@utility btn-danger { @apply btn bg-red-600 text-white shadow-sm hover:bg-red-700; }
 
-@utility chip { @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold; }
+@utility chip { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold; }
+
+@utility section-title { @apply mb-2 text-xs font-bold uppercase tracking-wider text-navy/50; }

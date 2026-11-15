@@ -11,13 +11,18 @@ export const supabase = createClient(url ?? "http://localhost", key ?? "missing"
   auth: { persistSession: true, autoRefreshToken: true },
 });
 
+export function isNetworkError(e: unknown) {
+  const m = typeof e === "string" ? e : (e as { message?: string })?.message ?? "";
+  return /Failed to fetch|NetworkError|Load failed|network request failed|fetch failed/i.test(m);
+}
+
 /** Turns a Supabase/Postgres error into a sentence a person can read. */
 export function errorMessage(e: unknown): string {
   if (!e) return "Something went wrong";
   if (typeof e === "string") return e;
   const m = (e as { message?: string }).message ?? "Something went wrong";
   if (/row-level security|permission denied/i.test(m)) return "You don't have permission to do that.";
-  if (/Failed to fetch|NetworkError/i.test(m)) return "No connection. Check your internet and try again.";
+  if (isNetworkError(e)) return "No connection. Check your internet and try again.";
   return m;
 }
 

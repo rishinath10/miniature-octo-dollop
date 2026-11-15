@@ -1,119 +1,163 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useAuth } from "../lib/auth";
-import { useRealtime, useTick } from "../lib/hooks";
-import { errorMessage, supabase } from "../lib/supabase";
-import { addDaysYmd, fmtClock, fmtDate, fmtDuration, fmtTime, todayLocal, workedMinutes } from "../lib/time";
+import { unwrap, useLoad, useOnline, useRealtime, useTick } from "../lib/hooks";
+import { errorMessage, isNetworkError, supabase } from "../lib/supabase";
+import { addDaysYmd, fmtClock, fmtDate, fmtDuration, fmtTime, todayIsoDow, todayLocal, workedMinutes } from "../lib/time";
 import type { Attendance, Project, Task } from "../lib/types";
 import { LateBadge, PriorityBadge, StatusBadge } from "../components/badges";
 import { useOpenTask } from "../components/TaskDrawer";
 import { IconRepeat } from "../components/icons";
-import { Empty, PageHeader, Spinner, useToast } from "../components/ui";
+import { Empty, LoadError, PageHeader, Spinner, useConfirm, useToast } from "../components/ui";
 
 type Action = "clock_in" | "start_lunch" | "end_lunch" | "clock_out";
+
+const DONE_TEXT: Record<Action, string> = {
+  clock_in: "Clocked in. Have a good day!",
+  start_lunch: "Enjoy your lunch",
+  end_lunch: "Welcome back",
+  clock_out: "Clocked out. See you next time!",
+};
+
+/** Did the action take effect? Used when the reply was lost on a bad connection. */
+function achieved(action: Action, a: Attendance | null) {
+  if (!a) return false;
+  if (action === "clock_in") return a.work_date === todayLocal();
+  if (action === "start_lunch") return !!a.lunch_start_at;
+  if (action === "end_lunch") return !!a.lunch_end_at;
+  return !!a.clock_out_at;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export default function MyDay() {
   const { profile, settings } = useAuth();
   const toast = useToast();
+  const confirm = useConfirm();
   const openTask = useOpenTask();
-  const [att, setAtt] = useState<Attendance | null | undefined>(undefined);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [projects, setProjects] = useState<Record<string, Project>>({});
+  const online = useOnline();
   const [busy, setBusy] = useState<Action | null>(null);
-  useTick(60000);
+  useTick(30000);
 
-  const load = useCallback(async () => {
-    if (!profile) return;
+  const { data, error, reload } = useLoad(async () => {
     const today = todayLocal();
     const [a, t, p] = await Promise.all([
-      supabase.from("attendance").select("*").eq("staff_id", profile.id)
-        .gte("work_date", addDaysYmd(today, -1)).order("work_date", { ascending: false }),
-      supabase.from("tasks").select("*").eq("assignee_id", profile.id).neq("status", "done")
+      supabase.from("attendance").select("*").eq("staff_id", profile!.id)
+        .gte("work_date", addDaysYmd(today, -14)).order("work_date", { ascending: false }),
+      supabase.from("tasks").select("*").eq("assignee_id", profile!.id).neq("status", "done")
         .order("due_date", { ascending: true, nullsFirst: false }),
       supabase.from("projects").select("*"),
     ]);
-    const rows = (a.data as Attendance[]) ?? [];
-    // Today's record, or yesterday's if it was never closed.
-    setAtt(rows.find((r) => r.work_date === today) ?? rows.find((r) => !r.clock_out_at) ?? null);
-    setTasks((t.data as Task[]) ?? []);
-    setProjects(Object.fromEntries(((p.data as Project[]) ?? []).map((x) => [x.id, x])));
-  }, [profile]);
-
-  useEffect(() => { load(); }, [load]);
-  useRealtime(["attendance", "tasks"], load, "myday");
+    const rows = unwrap(a) as Attendance[];
+    // Today's record, or an earlier one still running (work past midnight).
+    const staleBefore = Date.now() - 16 * 3600 * 1000;
+    const att = rows.find((r) => r.work_date === today)
+      ?? rows.find((r) => !r.clock_out_at && new Date(r.clock_in_at).getTime() > staleBefore)
+      ?? null;
+    // The most recent earlier day, if it was closed automatically and not yet corrected.
+    const prev = rows.find((r) => r.id !== att?.id);
+    return {
+      att,
+      forgot: prev?.auto_closed ? prev : null,
+      tasks: unwrap(t) as Task[],
+      projects: Object.fromEntries((unwrap(p) as Project[]).map((x) => [x.id, x])) as Record<string, Project>,
+    };
+  }, [profile?.id]);
+  useRealtime(["attendance", "tasks"], reload, "myday");
 
   const act = async (action: Action) => {
+    if (action === "clock_out" && !(await confirm({ title: "Clock out for today?", body: "You can't clock in again today after this.", confirmLabel: "Clock out" }))) return;
     setBusy(action);
-    const { error } = await supabase.rpc(action);
+    let { error: err } = await supabase.rpc(action);
+    if (err && isNetworkError(err)) {
+      // One automatic retry on a dropped connection. Safe: the server refuses duplicates.
+      await sleep(1500);
+      ({ error: err } = await supabase.rpc(action));
+    }
+    const fresh = await reload();
     setBusy(null);
-    if (error) toast(errorMessage(error), "error");
-    else toast({ clock_in: "Clocked in. Have a good day!", start_lunch: "Enjoy your lunch", end_lunch: "Welcome back", clock_out: "Clocked out. See you tomorrow!" }[action]);
-    load();
+    if (!err || achieved(action, fresh?.att ?? null)) toast(DONE_TEXT[action]);
+    else toast(errorMessage(err), "error");
   };
 
-  if (att === undefined) return <Spinner />;
+  const startTask = async (id: string) => {
+    const { error: err } = await supabase.from("tasks").update({ status: "in_progress" }).eq("id", id);
+    if (err) toast(errorMessage(err), "error");
+    else toast("Started. Your admin can see what you're working on.");
+    reload();
+  };
+
+  if (!data) return error ? <LoadError message={error} onRetry={reload} /> : <Spinner />;
+  const { att, forgot, tasks, projects } = data;
 
   const onLunch = !!att?.lunch_start_at && !att.lunch_end_at;
   const out = !!att?.clock_out_at;
-  const can: Record<Action, boolean> = {
-    clock_in: !att,
-    start_lunch: !!att && !out && !att.lunch_start_at,
-    end_lunch: !!att && onLunch,
-    clock_out: !!att && !out && !onLunch,
-  };
-
   const today = todayLocal();
   const overdue = tasks.filter((t) => t.due_date && t.due_date < today);
   const dueToday = tasks.filter((t) => t.due_date === today);
   const inProgress = tasks.filter((t) => t.status === "in_progress" && !(t.due_date && t.due_date <= today));
+  const isWorkDay = settings ? settings.work_days.includes(todayIsoDow()) : true;
 
-  const state = !att ? "Not clocked in" : out ? "Clocked out" : onLunch ? "On lunch" : "Working";
+  const state = !att ? { label: "Not clocked in", dot: "bg-slate-400" }
+    : out ? { label: "Clocked out", dot: "bg-slate-400" }
+    : onLunch ? { label: "On lunch", dot: "bg-sky-400" }
+    : { label: "Working", dot: "bg-emerald-400" };
+
+  const headline = !att ? (isWorkDay ? "Ready to start?" : "Not a work day")
+    : out ? "Done for today"
+    : onLunch ? "Enjoy your lunch"
+    : "You're clocked in";
+
+  const sub = !att
+    ? (isWorkDay ? <>Work hours are {fmtClock(settings?.start_time)} – {fmtClock(settings?.end_time)}.</> : <>You can still clock in if you're working today.</>)
+    : out ? <>You worked <b>{fmtDuration(workedMinutes(att))}</b>.</>
+    : onLunch ? <>Lunch started at {fmtTime(att.lunch_start_at)}. Tap below when you're back.</>
+    : <>Worked so far: <b className="tabular-nums">{fmtDuration(workedMinutes(att))}</b></>;
 
   return (
-    <div>
-      <PageHeader
-        title={`Hi, ${profile?.full_name.split(" ")[0] ?? ""}`}
-        subtitle={<>{fmtDate(today, "EEEE, d MMMM")} · Work hours {fmtClock(settings?.start_time)}–{fmtClock(settings?.end_time)}
-          {settings?.lunch_start && <> · Lunch {fmtClock(settings.lunch_start)}–{fmtClock(settings.lunch_end)}</>}</>}
-      />
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title={`Hi, ${profile?.full_name.split(" ")[0] ?? ""}`} subtitle={fmtDate(today, "EEEE, d MMMM")} />
+      {error && <LoadError compact message={error} onRetry={reload} />}
 
-      <section className="card mb-6 p-4 sm:p-5">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wide text-navy/50">Status</div>
-            <div className="text-lg font-bold">{state}</div>
+      {forgot && (
+        <div className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+          <b>You didn't clock out on {fmtDate(forgot.work_date, "EEEE d MMM")}.</b> It was closed automatically at {fmtTime(forgot.clock_out_at)}.
+          If that time is wrong, tell your admin so they can correct it.
+        </div>
+      )}
+
+      <section className="mb-6 overflow-hidden rounded-3xl bg-navy text-cream shadow-lg">
+        <div className="p-5 sm:p-6">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">
+            <span className={`h-2 w-2 rounded-full ${state.dot}`} />
+            {state.label}
+            {att?.is_late && <LateBadge />}
           </div>
-          {att && (
-            <div className="text-right">
-              <div className="text-xs font-semibold uppercase tracking-wide text-navy/50">Worked</div>
-              <div className="text-lg font-bold tabular-nums">{fmtDuration(workedMinutes(att))}</div>
-            </div>
-          )}
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <BigButton label="Clock in" onClick={() => act("clock_in")} enabled={can.clock_in} busy={busy === "clock_in"} tone="gold" />
-          <BigButton label="Start lunch" onClick={() => act("start_lunch")} enabled={can.start_lunch} busy={busy === "start_lunch"} />
-          <BigButton label="End lunch" onClick={() => act("end_lunch")} enabled={can.end_lunch} busy={busy === "end_lunch"} />
-          <BigButton
-            label="Clock out"
-            onClick={() => confirm("Clock out for today?") && act("clock_out")}
-            enabled={can.clock_out}
-            busy={busy === "clock_out"}
-            tone="navy"
-          />
+          <h2 className="text-2xl font-bold sm:text-3xl">{headline}</h2>
+          <p className="mt-1 text-cream/75">{sub}</p>
+
+          <div className="mt-5 grid gap-3" style={{ gridTemplateColumns: !att || onLunch || out || att.lunch_start_at ? "1fr" : "1fr 1fr" }}>
+            {!att && <ActionButton tone="gold" label="Clock in" busy={busy === "clock_in"} disabled={!!busy || !online} onClick={() => act("clock_in")} />}
+            {att && !out && !onLunch && !att.lunch_start_at && (
+              <ActionButton tone="light" label="Start lunch" busy={busy === "start_lunch"} disabled={!!busy || !online} onClick={() => act("start_lunch")} />
+            )}
+            {onLunch && <ActionButton tone="gold" label="End lunch" busy={busy === "end_lunch"} disabled={!!busy || !online} onClick={() => act("end_lunch")} />}
+            {att && !out && !onLunch && (
+              <ActionButton tone={att.lunch_start_at ? "gold" : "outline"} label="Clock out" busy={busy === "clock_out"} disabled={!!busy || !online} onClick={() => act("clock_out")} />
+            )}
+          </div>
+          {!online && !out && <p className="mt-3 text-sm text-amber-200">You're offline. Reconnect to clock in or out.</p>}
         </div>
 
-        {att && (
-          <ol className="mt-5 space-y-2 border-t border-cream-200 pt-4 text-sm">
-            <TimelineRow label="Clocked in" time={att.clock_in_at} extra={att.is_late && <LateBadge />} />
-            {att.lunch_start_at && <TimelineRow label="Lunch started" time={att.lunch_start_at} />}
-            {att.lunch_end_at && <TimelineRow label="Lunch ended" time={att.lunch_end_at} />}
-            {att.clock_out_at && <TimelineRow label="Clocked out" time={att.clock_out_at} />}
-          </ol>
-        )}
+        <ol className="grid grid-cols-4 border-t border-white/10 bg-black/15 text-center text-xs">
+          <Step label="Clock in" time={att?.clock_in_at} />
+          <Step label="Lunch" time={att?.lunch_start_at} />
+          <Step label="Back" time={att?.lunch_end_at} />
+          <Step label="Clock out" time={att?.clock_out_at} />
+        </ol>
       </section>
 
-      <TaskSection title="Overdue" tone="red" tasks={overdue} projects={projects} onOpen={openTask} />
-      <TaskSection title="Due today" tasks={dueToday} projects={projects} onOpen={openTask} />
+      <TaskSection title="Overdue" tone="red" tasks={overdue} projects={projects} onOpen={openTask} onStart={startTask} />
+      <TaskSection title="Due today" tasks={dueToday} projects={projects} onOpen={openTask} onStart={startTask} />
       <TaskSection title="In progress" tasks={inProgress} projects={projects} onOpen={openTask} />
       {overdue.length + dueToday.length + inProgress.length === 0 && (
         <Empty>Nothing due today. Check the Board for your other tasks.</Empty>
@@ -122,44 +166,42 @@ export default function MyDay() {
   );
 }
 
-function BigButton({ label, onClick, enabled, busy, tone }: { label: string; onClick: () => void; enabled: boolean; busy: boolean; tone?: "gold" | "navy" }) {
-  const cls = !enabled
-    ? "bg-cream text-navy/30 ring-1 ring-cream-200"
-    : tone === "gold" ? "bg-gold text-navy shadow-md"
-    : tone === "navy" ? "bg-navy text-cream shadow-md"
-    : "bg-white text-navy ring-2 ring-navy shadow-md";
+function ActionButton({ label, onClick, disabled, busy, tone }: { label: string; onClick: () => void; disabled: boolean; busy: boolean; tone: "gold" | "light" | "outline" }) {
+  const cls = tone === "gold" ? "bg-gold text-navy hover:brightness-105"
+    : tone === "light" ? "bg-cream text-navy hover:bg-white"
+    : "bg-transparent text-cream ring-2 ring-inset ring-cream/60 hover:bg-white/10";
   return (
-    <button disabled={!enabled || busy} onClick={onClick} className={`h-20 rounded-xl text-lg font-bold transition active:scale-[0.98] ${cls}`}>
-      {busy ? "…" : label}
+    <button disabled={disabled} onClick={onClick}
+      className={`h-16 rounded-2xl text-lg font-bold shadow-sm transition active:scale-[0.98] disabled:opacity-50 ${cls}`}>
+      {busy ? "Saving…" : label}
     </button>
   );
 }
 
-function TimelineRow({ label, time, extra }: { label: string; time: string; extra?: React.ReactNode }) {
+function Step({ label, time }: { label: string; time?: string | null }) {
   return (
-    <li className="flex items-center gap-3">
-      <span className="h-2 w-2 rounded-full bg-gold" />
-      <span className="w-20 font-semibold tabular-nums">{fmtTime(time)}</span>
-      <span className="text-navy/70">{label}</span>
-      {extra}
+    <li className="px-1 py-3">
+      <div className={`font-semibold tabular-nums ${time ? "text-cream" : "text-cream/35"}`}>{time ? fmtTime(time) : "–"}</div>
+      <div className="mt-0.5 text-cream/60">{label}</div>
     </li>
   );
 }
 
 export function TaskSection({
-  title, tasks, projects, onOpen, tone,
-}: { title: string; tasks: Task[]; projects: Record<string, Project>; onOpen: (id: string) => void; tone?: "red" }) {
+  title, tasks, projects, onOpen, onStart, tone,
+}: {
+  title: string; tasks: Task[]; projects: Record<string, Project>; onOpen: (id: string) => void;
+  onStart?: (id: string) => void; tone?: "red";
+}) {
   if (!tasks.length) return null;
   return (
     <section className="mb-6">
-      <h2 className={`mb-2 text-sm font-bold uppercase tracking-wide ${tone === "red" ? "text-red-700" : "text-navy/60"}`}>
-        {title} ({tasks.length})
-      </h2>
+      <h2 className={`section-title ${tone === "red" ? "text-red-700" : ""}`}>{title} · {tasks.length}</h2>
       <ul className="space-y-2">
         {tasks.map((t) => (
-          <li key={t.id}>
-            <button onClick={() => onOpen(t.id)} className="card flex w-full items-center gap-3 p-3 text-left hover:ring-gold/50">
-              <span className="h-8 w-1 shrink-0 rounded-full" style={{ background: projects[t.project_id]?.color ?? "#ccc" }} />
+          <li key={t.id} className="card flex items-stretch overflow-hidden transition hover:ring-gold/60">
+            <button onClick={() => onOpen(t.id)} className="flex min-w-0 flex-1 items-center gap-3 p-3 text-left">
+              <span className="h-9 w-1 shrink-0 rounded-full" style={{ background: projects[t.project_id]?.color ?? "#ccc" }} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 font-semibold">
                   <span className="truncate">{t.title}</span>
@@ -167,12 +209,17 @@ export function TaskSection({
                 </div>
                 <div className="truncate text-xs text-navy/60">
                   {projects[t.project_id]?.name}
-                  {t.due_date && <span className={tone === "red" ? "text-red-600" : ""}> · due {fmtDate(t.due_date, "d MMM")}</span>}
+                  {t.due_date && <span className={tone === "red" ? "font-semibold text-red-600" : ""}> · due {fmtDate(t.due_date, "d MMM")}</span>}
                 </div>
               </div>
-              <PriorityBadge p={t.priority} />
-              <StatusBadge s={t.status} />
+              <span className="hidden sm:inline-flex"><PriorityBadge p={t.priority} /></span>
+              {!(onStart && t.status === "todo") && <StatusBadge s={t.status} />}
             </button>
+            {onStart && t.status === "todo" && (
+              <button onClick={() => onStart(t.id)} className="shrink-0 border-l border-cream-200 px-4 text-sm font-bold text-gold-600 hover:bg-gold-50">
+                Start
+              </button>
+            )}
           </li>
         ))}
       </ul>

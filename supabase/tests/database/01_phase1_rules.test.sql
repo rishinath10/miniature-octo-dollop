@@ -226,6 +226,80 @@ select is((select completed_at from tasks where id = '20000000-0000-0000-0000-00
   'completed_at empty while not done');
 
 -- ---------------------------------------------------------------------------
+-- Refinements: forgotten clock-outs, corrections, first-login password
+-- ---------------------------------------------------------------------------
+reset role;
+-- b1 clocks in on Mon 2 Nov, starts lunch, and forgets everything else.
+select lives_ok($$ select attendance_action('00000000-0000-0000-0000-0000000000b1', 'clock_in', 'app', '2026-11-02 08:50+08') $$, 'clock in (will be forgotten)');
+select lives_ok($$ select attendance_action('00000000-0000-0000-0000-0000000000b1', 'start_lunch', 'app', '2026-11-02 13:00+08') $$, 'lunch start (will be forgotten)');
+select throws_ok($$ select attendance_action('00000000-0000-0000-0000-0000000000b1', 'clock_out', 'app', '2026-11-03 08:55+08') $$,
+  'P0001', 'You are not clocked in', 'a record left open for 16+ hours can no longer be clocked out');
+select is((attendance_action('00000000-0000-0000-0000-0000000000b1', 'clock_in', 'app', '2026-11-03 08:56+08')).work_date,
+  '2026-11-03'::date, 'can clock in the next day despite the forgotten clock-out');
+select results_eq(
+  $$ select auto_closed, clock_out_at, lunch_end_at from attendance
+      where staff_id = '00000000-0000-0000-0000-0000000000b1' and work_date = '2026-11-02' $$,
+  $$ values (true, '2026-11-02 17:00+08'::timestamptz, '2026-11-02 14:00+08'::timestamptz) $$,
+  'forgotten record is closed at the end of that work day, lunch capped at 1 hour, and flagged');
+select is((select count(*)::int from attendance where staff_id = '00000000-0000-0000-0000-0000000000b1' and clock_out_at is null),
+  1, 'only the new record is open');
+
+-- Admin corrects the flagged record.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}', true);
+select throws_ok($$ select admin_save_attendance((select id from attendance where staff_id = '00000000-0000-0000-0000-0000000000b1' and work_date = '2026-11-02'),
+    null, '2026-11-02 08:50+08', '2026-11-02 17:30+08', '2026-11-02 13:00+08', '2026-11-02 13:45+08', '  ') $$,
+  'P0001', 'Please give a reason for the correction', 'a correction needs a reason');
+select throws_ok($$ select admin_save_attendance((select id from attendance where staff_id = '00000000-0000-0000-0000-0000000000b1' and work_date = '2026-11-02'),
+    null, '2026-11-02 08:50+08', '2026-11-02 08:00+08', null, null, 'x') $$,
+  'P0001', 'Clock-out must be after clock-in', 'correction times are validated');
+select is((admin_save_attendance((select id from attendance where staff_id = '00000000-0000-0000-0000-0000000000b1' and work_date = '2026-11-02'),
+    null, '2026-11-02 09:10+08', '2026-11-02 17:30+08', '2026-11-02 13:00+08', '2026-11-02 13:45+08', 'Confirmed by phone')).is_late,
+  true, 'admin can correct a record; late flag is recalculated');
+select results_eq(
+  $$ select auto_closed, edited_by, clock_out_at from attendance where staff_id = '00000000-0000-0000-0000-0000000000b1' and work_date = '2026-11-02' $$,
+  $$ values (false, '00000000-0000-0000-0000-0000000000a2'::uuid, '2026-11-02 17:30+08'::timestamptz) $$,
+  'corrected record is unflagged and stamped with the editor');
+select results_eq(
+  $$ select reason, edited_by, (before->>'auto_closed')::boolean, after->>'is_late' from attendance_edits $$,
+  $$ values ('Confirmed by phone', '00000000-0000-0000-0000-0000000000a2'::uuid, true, 'true') $$,
+  'the correction is recorded with before and after values');
+select is((admin_save_attendance(null, '00000000-0000-0000-0000-0000000000b2', '2026-11-10 09:00+08', '2026-11-10 17:00+08', null, null, 'Phone was broken')).work_date,
+  '2026-11-10'::date, 'admin can add a missing day');
+select throws_ok($$ select admin_save_attendance(null, '00000000-0000-0000-0000-0000000000b2', '2026-11-10 10:00+08', null, null, null, 'dup') $$,
+  'P0001', null, 'cannot add a second record for the same day');
+select throws_ok($$ insert into attendance_edits (attendance_id, reason, after) select id, 'x', '{}' from attendance limit 1 $$,
+  '42501', null, 'audit trail cannot be written directly');
+select is((select forgot_clock_out from live_status() where staff_id = '00000000-0000-0000-0000-0000000000b1'), false,
+  'forgot flag clears once corrected');
+
+-- Staff: sees corrections to own records only, cannot correct anything.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+select is((select count(*)::int from attendance_edits), 1, 'staff sees corrections to their own records only');
+select throws_ok($$ select admin_save_attendance(null, '00000000-0000-0000-0000-0000000000b1', '2026-11-09 09:00+08', '2026-11-09 17:00+08', null, null, 'me') $$,
+  '42501', 'Only admins can correct attendance', 'staff cannot correct attendance');
+
+-- First sign-in password change flag.
+reset role;
+update profiles set must_change_password = true where id = '00000000-0000-0000-0000-0000000000b1';
+set local role authenticated;
+select throws_ok($$ update profiles set must_change_password = false where id = '00000000-0000-0000-0000-0000000000b1' $$,
+  '42501', null, 'the password flag cannot be cleared by a direct update');
+select lives_ok($$ select password_changed() $$, 'password_changed() runs');
+select is((select must_change_password from profiles where id = '00000000-0000-0000-0000-0000000000b1'), false, 'flag cleared after password change');
+reset role;
+
+-- Scheduled clean-up closes records left open for 16+ hours.
+update attendance set clock_in_at = now() - interval '20 hours', work_date = local_today() - 1
+ where staff_id = '00000000-0000-0000-0000-0000000000b1' and clock_out_at is null;
+select ok(close_stale_attendance() >= 1, 'scheduled clean-up closes stale records');
+select is((select count(*)::int from attendance where clock_out_at is null and clock_in_at < now() - interval '16 hours'), 0, 'no stale records remain');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}', true);
+select results_eq($$ select status, forgot_clock_out from live_status() where staff_id = '00000000-0000-0000-0000-0000000000b1' $$,
+  $$ values ('offline', true) $$, 'dashboard flags a forgotten clock-out');
+
+-- ---------------------------------------------------------------------------
 -- Super admin powers; deactivation
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);

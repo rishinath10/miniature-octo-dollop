@@ -13,13 +13,24 @@ import Attendance from "./pages/Attendance";
 import Settings from "./pages/Settings";
 import Staff from "./pages/Staff";
 import Account from "./pages/Account";
+import SetPassword from "./pages/SetPassword";
 
 export default function App() {
-  const { session, profile, loading, isAdmin, isSuperAdmin } = useAuth();
+  const { session, profile, loading, loadError, refresh, isAdmin, isSuperAdmin } = useAuth();
 
   if (configError) return <div className="p-6 text-red-700">{configError}</div>;
   if (loading) return <Spinner className="pt-32" />;
   if (!session) return <Login />;
+  if (!profile && loadError) {
+    return (
+      <div className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center">
+        <img src="/icons/logo-256.png" alt="" className="h-16 w-16" />
+        <p className="max-w-xs text-navy/80">{loadError}</p>
+        <button className="btn-primary" onClick={() => refresh()}>Try again</button>
+      </div>
+    );
+  }
+  if (profile?.is_active && profile.must_change_password) return <SetPassword />;
   if (!profile || !profile.is_active) {
     return (
       <div className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center">

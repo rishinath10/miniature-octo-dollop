@@ -8,7 +8,7 @@ import { TaskSection } from "./MyDay";
 import { NewTaskModal } from "../components/TaskForm";
 import { useOpenTask } from "../components/TaskDrawer";
 import { IconPlus } from "../components/icons";
-import { Empty, Field, Modal, PageHeader, Spinner, useToast } from "../components/ui";
+import { Empty, Field, Modal, PageHeader, Spinner, useConfirm, useToast } from "../components/ui";
 
 const COLORS = ["#C8973F", "#0E2240", "#2563EB", "#059669", "#DC2626", "#7C3AED", "#DB2777", "#EA580C", "#0891B2", "#64748B"];
 
@@ -141,6 +141,7 @@ export function ProjectPage() {
   const { isAdmin } = useAuth();
   const toast = useToast();
   const nav = useNavigate();
+  const confirm = useConfirm();
   const openTask = useOpenTask();
   const [project, setProject] = useState<Project | null | undefined>(undefined);
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -162,7 +163,7 @@ export function ProjectPage() {
   if (!project) return <Empty>Project not found.</Empty>;
 
   const remove = async () => {
-    if (!confirm(`Delete "${project.name}" and all its tasks? This cannot be undone. Consider archiving instead.`)) return;
+    if (!(await confirm({ title: `Delete "${project.name}"?`, body: "All of its tasks and their history are deleted too. This cannot be undone. To keep the history, set the project to Archived instead.", confirmLabel: "Delete project", danger: true }))) return;
     const { error } = await supabase.from("projects").delete().eq("id", project.id);
     if (error) return toast(errorMessage(error), "error");
     toast("Project deleted");

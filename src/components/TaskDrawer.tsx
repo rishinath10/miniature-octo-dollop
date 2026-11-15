@@ -9,7 +9,7 @@ import {
   type Activity, type ChecklistItem, type Project, type Subtask, type Task,
 } from "../lib/types";
 import { IconRepeat } from "./icons";
-import { Spinner, useToast } from "./ui";
+import { Spinner, useConfirm, useToast } from "./ui";
 
 /** Open a task drawer from anywhere: keeps the current page and adds ?task=<id>. */
 export function useOpenTask() {
@@ -48,6 +48,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const { isAdmin, people, personName, profile } = useAuth();
   const toast = useToast();
   const openTask = useOpenTask();
+  const confirm = useConfirm();
   const [task, setTask] = useState<Task | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -142,7 +143,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
     load();
   };
   const deleteTask = async () => {
-    if (!confirm("Delete this task and its history? This cannot be undone.")) return;
+    if (!(await confirm({ title: "Delete this task?", body: "Its subtasks, checklist and history are deleted too. This cannot be undone.", confirmLabel: "Delete", danger: true }))) return;
     const { error } = await supabase.from("tasks").delete().eq("id", id);
     if (error) return toast(errorMessage(error), "error");
     toast("Task deleted");
@@ -192,14 +193,26 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         )}
 
+        {/* Status: one tap, no dragging needed */}
+        <div>
+          <span className="label">Status</span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Status">
+            {STATUSES.map((s) => {
+              const on = task.status === s.key;
+              return (
+                <button key={s.key} role="radio" aria-checked={on} onClick={() => !on && update({ status: s.key })}
+                  className={`min-h-10 rounded-full px-3.5 text-sm font-semibold transition ${
+                    on ? (s.key === "done" ? "bg-emerald-600 text-white" : "bg-navy text-cream") : "bg-white text-navy/70 ring-1 ring-cream-200 hover:ring-navy/30"
+                  }`}>
+                  {on && s.key === "done" ? "✓ " : ""}{s.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Fields */}
         <div className="grid grid-cols-2 gap-3">
-          <label className="block">
-            <span className="label">Status</span>
-            <select className="input" value={task.status} onChange={(e) => update({ status: e.target.value as Task["status"] })}>
-              {STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-            </select>
-          </label>
           <label className="block">
             <span className="label">Assignee</span>
             <select

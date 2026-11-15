@@ -1,6 +1,8 @@
 import { useState, type ComponentType } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { useOnline } from "../lib/hooks";
+import { Avatar } from "./ui";
 import { supabase } from "../lib/supabase";
 import { ROLE_LABEL } from "../lib/types";
 import {
@@ -33,6 +35,7 @@ export function Layout() {
   const { profile } = useAuth();
   const items = useNavItems();
   const [moreOpen, setMoreOpen] = useState(false);
+  const online = useOnline();
   const loc = useLocation();
   const primary = items.slice(0, 4);
   const overflow = items.slice(4);
@@ -55,8 +58,8 @@ export function Layout() {
               key={i.to}
               to={i.to}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium ${
-                  isActive ? "bg-gold text-navy" : "text-cream/80 hover:bg-white/10 hover:text-cream"
+                `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  isActive ? "bg-white/10 text-white shadow-[inset_3px_0_0_var(--color-gold)]" : "text-cream/70 hover:bg-white/5 hover:text-cream"
                 }`
               }
             >
@@ -65,10 +68,13 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4 text-sm">
-          <div className="font-semibold">{profile?.full_name}</div>
-          <div className="text-cream/60">{profile && ROLE_LABEL[profile.role]}</div>
-          <button className="mt-2 text-gold hover:underline" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        <div className="flex items-center gap-3 border-t border-white/10 px-4 py-4 text-sm">
+          <Avatar name={profile?.full_name ?? "?"} size={36} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-semibold">{profile?.full_name}</div>
+            <div className="text-xs text-cream/60">{profile && ROLE_LABEL[profile.role]}</div>
+          </div>
+          <button className="rounded-lg px-2 py-1 text-xs font-semibold text-gold hover:bg-white/10" onClick={() => supabase.auth.signOut()}>Sign out</button>
         </div>
       </aside>
 
@@ -79,11 +85,16 @@ export function Layout() {
             <img src="/icons/logo-256.png" alt="" className="h-7 w-7" />
             DDS Team
           </span>
-          <span className="text-xs text-cream/70">{profile?.full_name}</span>
+          <NavLink to="/account" aria-label="Account"><Avatar name={profile?.full_name ?? "?"} size={30} /></NavLink>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8">
+        {!online && (
+          <div role="status" className="mb-4 rounded-xl bg-amber-100 px-4 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-300">
+            You're offline. What you see may be out of date, and changes won't save until you reconnect.
+          </div>
+        )}
         <InstallBanner />
         <Outlet />
       </main>
@@ -96,7 +107,7 @@ export function Layout() {
               key={i.to}
               to={i.to}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${isActive ? "text-gold-600" : "text-navy/60"}`
+                `flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-semibold ${isActive ? "text-navy shadow-[inset_0_3px_0_var(--color-gold)]" : "text-navy/50"}`
               }
             >
               <i.icon className="h-6 w-6" />
@@ -104,7 +115,7 @@ export function Layout() {
             </NavLink>
           ))}
           <button
-            className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${overflowActive ? "text-gold-600" : "text-navy/60"}`}
+            className={`flex flex-col items-center gap-0.5 pb-1.5 pt-2 text-[11px] font-semibold ${overflowActive ? "text-navy shadow-[inset_0_3px_0_var(--color-gold)]" : "text-navy/50"}`}
             onClick={() => setMoreOpen(true)}
           >
             <IconMore className="h-6 w-6" />

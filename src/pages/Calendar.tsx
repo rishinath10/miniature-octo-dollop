@@ -4,14 +4,14 @@ import {
 } from "date-fns";
 import { useAuth } from "../lib/auth";
 import { useRealtime } from "../lib/hooks";
-import { supabase } from "../lib/supabase";
+import { errorMessage, supabase } from "../lib/supabase";
 import { isOverdue, todayLocal } from "../lib/time";
 import type { Task } from "../lib/types";
 import { IconRepeat } from "../components/icons";
 import { NewTaskModal } from "../components/TaskForm";
 import { useOpenTask } from "../components/TaskDrawer";
 import { TaskFilters, useProjects, useTaskFilters } from "../components/TaskFilters";
-import { PageHeader } from "../components/ui";
+import { PageHeader, useToast } from "../components/ui";
 
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
 const WEEK = { weekStartsOn: 1 as const };
@@ -22,6 +22,7 @@ export default function Calendar() {
   const projectMap = useMemo(() => Object.fromEntries(projects.map((p) => [p.id, p])), [projects]);
   const { project, assignee } = useTaskFilters();
   const openTask = useOpenTask();
+  const toast = useToast();
   const [view, setView] = useState<"month" | "week">(() => (window.innerWidth < 640 ? "week" : "month"));
   const [cursor, setCursor] = useState(() => {
     const [y, m, d] = todayLocal().split("-").map(Number);
@@ -41,9 +42,10 @@ export default function Calendar() {
     if (project) q = q.eq("project_id", project);
     if (assignee === "none") q = q.is("assignee_id", null);
     else if (assignee) q = q.eq("assignee_id", assignee);
-    const { data } = await q.order("priority", { ascending: false });
+    const { data, error } = await q.order("priority", { ascending: false });
+    if (error) return toast(errorMessage(error), "error"); // keep what's on screen
     setTasks((data as Task[]) ?? []);
-  }, [days, project, assignee]);
+  }, [days, project, assignee, toast]);
   useEffect(() => { load(); }, [load]);
   useRealtime(["tasks"], load, "calendar");
 
