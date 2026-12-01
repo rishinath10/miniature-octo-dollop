@@ -28,6 +28,8 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: "/index.html",
+        // Notification handlers for hourly check-in reminders.
+        importScripts: ["/push-sw.js"],
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         // Never cache Supabase API traffic: data must always be live.
         runtimeCaching: [],

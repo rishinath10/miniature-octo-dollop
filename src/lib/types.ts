@@ -35,6 +35,41 @@ export interface Settings {
   ping_reply_min: number;
   ping_backup_after_min: number;
   stale_task_days: number;
+  checkins_enabled: boolean;
+  checkin_interval_min: number;
+  checkin_grace_min: number;
+  checkin_note_required: boolean;
+}
+
+export type CheckinKind = "still" | "finished" | "switched" | "blocked" | "other" | "final";
+export type CheckinStatus = "pending" | "on_time" | "late" | "missed";
+
+export interface Checkin {
+  id: string;
+  staff_id: string;
+  attendance_id: string;
+  due_at: string;
+  status: CheckinStatus;
+  answered_at: string | null;
+  kind: CheckinKind | null;
+  task_id: string | null;
+  next_task_id: string | null;
+  note: string | null;
+}
+
+export interface CheckinState {
+  enabled: boolean;
+  interval_min: number;
+  grace_min: number;
+  note_required: boolean;
+  attendance_id: string | null;
+  on_lunch: boolean;
+  checkin_id: string | null;
+  due_at: string | null;
+  status: CheckinStatus | null;
+  last_answered_at: string | null;
+  last_task_id: string | null;
+  missed_today: number;
 }
 
 export interface Attendance {
@@ -148,6 +183,12 @@ export interface LiveStatus {
   tasks_open: number;
   tasks_overdue: number;
   forgot_clock_out: boolean;
+  next_checkin_at: string | null;
+  checkin_overdue: boolean;
+  checkins_answered: number;
+  checkins_on_time: number;
+  checkins_missed: number;
+  quiet_hours: number;
 }
 
 export const STATUSES: { key: TaskStatus; label: string }[] = [

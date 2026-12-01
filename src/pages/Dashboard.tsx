@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { unwrap, useLoad, useRealtime, useTick } from "../lib/hooks";
@@ -8,6 +8,9 @@ import type { LiveState, LiveStatus } from "../lib/types";
 import { LateBadge, LiveBadge } from "../components/badges";
 import { useOpenTask } from "../components/TaskDrawer";
 import { Avatar, Empty, LoadError, PageHeader, Spinner } from "../components/ui";
+import { CheckinLog } from "../components/CheckinLog";
+import { Linkify } from "../lib/links";
+import type { Activity } from "../lib/types";
 
 const DOT: Record<LiveState, string> = {
   online: "bg-emerald-500", idle: "bg-amber-500", on_break: "bg-sky-500", offline: "bg-slate-400",
@@ -18,7 +21,15 @@ interface Issue { text: string; to?: string; tone: "red" | "amber" }
 export default function Dashboard() {
   const { settings } = useAuth();
   const openTask = useOpenTask();
+  const { personName } = useAuth();
+  const [log, setLog] = useState<{ attendanceId: string; staffId: string; date: string } | null>(null);
   useTick(30000);
+  const { data: updates, reload: reloadUpdates } = useLoad(async () => {
+    const { data } = await supabase.from("task_activity").select("*, tasks(title)").eq("type", "note")
+      .order("created_at", { ascending: false }).limit(12);
+    return (data ?? []) as (Activity & { tasks: { title: string } | null })[];
+  }, []);
+  useRealtime(["task_activity"], reloadUpdates, "dash-updates");
 
   const { data: rows, error, reload } = useLoad(async () => unwrap(await supabase.rpc("live_status")) as LiveStatus[], []);
   useEffect(() => {
@@ -39,6 +50,9 @@ export default function Dashboard() {
 
   const issuesFor = (r: LiveStatus): Issue[] => {
     const out: Issue[] = [];
+    if (r.checkin_overdue && !r.clock_out_at) out.push({ text: "Check-in overdue", tone: "red" });
+    if (r.checkins_missed > 0) out.push({ text: `Missed ${r.checkins_missed} check-in${r.checkins_missed > 1 ? "s" : ""} today`, tone: "amber" });
+    if (r.quiet_hours >= 4) out.push({ text: `Same task, no notes for ${r.quiet_hours} check-ins`, tone: "amber" });
     if (shouldBeIn && !r.clock_in_at) out.push({ text: dayOver ? "Did not clock in today" : `Not clocked in yet (start ${fmtClock(settings?.start_time)})`, tone: "red" });
     if (r.status === "idle") out.push({ text: `No activity for ${ago(r.last_activity_at).replace(" ago", "")}`, tone: "amber" });
     if (r.is_late && r.clock_in_at) out.push({ text: `Clocked in late at ${fmtTime(r.clock_in_at)}`, tone: "amber" });
@@ -112,6 +126,17 @@ export default function Dashboard() {
                     </button>
                   ) : <span className="text-navy/40">No task in progress</span>}
                 </Row>
+                {r.attendance_id && (
+                  <Row label="Check-ins">
+                    <button className="hover:underline" onClick={() => setLog({ attendanceId: r.attendance_id!, staffId: r.staff_id, date: todayLocal() })}>
+                      {r.checkins_on_time}/{r.checkins_answered + r.checkins_missed} on time
+                      {r.checkins_missed > 0 && <span className="font-semibold text-red-600"> · {r.checkins_missed} missed</span>}
+                      {r.next_checkin_at && !r.clock_out_at && r.status !== "on_break" && (
+                        <span className={r.checkin_overdue ? "font-semibold text-red-600" : "text-navy/50"}> · {r.checkin_overdue ? "overdue" : `next ${fmtTime(r.next_checkin_at)}`}</span>
+                      )}
+                    </button>
+                  </Row>
+                )}
                 <Row label="Last active">
                   {r.last_activity_at ? <>{ago(r.last_activity_at)} <span className="text-navy/50">· {r.last_activity_source === "telegram" ? "Telegram" : "App"}</span></> : <span className="text-navy/40">Never</span>}
                 </Row>
@@ -125,6 +150,24 @@ export default function Dashboard() {
             </article>
           ))}
         </div>
+      )}
+
+      <h2 className="section-title">Recent updates from staff</h2>
+      {!updates?.length ? <div className="mb-8"><Empty>No updates yet. Notes, remarks and links posted on tasks appear here.</Empty></div> : (
+        <ul className="card mb-8 divide-y divide-cream-200">
+          {updates.map((u) => (
+            <li key={u.id} className="px-4 py-3 text-sm">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <b>{personName(u.actor_id)}</b>
+                <button className="truncate font-medium text-navy/70 underline decoration-gold decoration-2 underline-offset-2" onClick={() => openTask(u.task_id)}>
+                  {u.tasks?.title ?? "Task"}
+                </button>
+                <span className="ml-auto text-xs text-navy/50">{ago(u.created_at)}</span>
+              </div>
+              <div className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-navy/80"><Linkify text={u.note ?? ""} /></div>
+            </li>
+          ))}
+        </ul>
       )}
 
       <h2 className="section-title">Today's attendance</h2>
@@ -155,6 +198,7 @@ export default function Dashboard() {
           </table>
         </div>
       )}
+      <CheckinLog target={log} onClose={() => setLog(null)} />
     </div>
   );
 }

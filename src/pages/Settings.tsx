@@ -33,6 +33,10 @@ export default function Settings() {
       late_grace_min: f.late_grace_min,
       lunch_start: lunchOn ? f.lunch_start : null,
       lunch_end: lunchOn ? f.lunch_end : null,
+      checkins_enabled: f.checkins_enabled,
+      checkin_interval_min: f.checkin_interval_min,
+      checkin_grace_min: f.checkin_grace_min,
+      checkin_note_required: f.checkin_note_required,
       pings_enabled: f.pings_enabled,
       pings_per_day: f.pings_per_day,
       ping_reply_min: f.ping_reply_min,
@@ -96,6 +100,25 @@ export default function Settings() {
             <Field label="Lunch ends"><input type="time" className="input" required value={f.lunch_end ?? ""} onChange={(e) => set("lunch_end", e.target.value)} /></Field>
           </div>
         ) : <p className="text-sm text-navy/60">No lunch window set. Pings (Phase 2) will pause during it once set.</p>}
+      </section>
+
+      <section className="card space-y-4 p-5">
+        <div>
+          <h2 className="font-bold">Hourly check-ins</h2>
+          <p className="text-sm text-navy/60">While clocked in, staff update what they're working on at a set interval. Lunch pauses it. Clocking out asks for an end-of-day summary.</p>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5 accent-gold" checked={f.checkins_enabled} onChange={(e) => set("checkins_enabled", e.target.checked)} />
+          Require check-ins
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Every (minutes)"><input type="number" min={15} max={480} className="input" value={f.checkin_interval_min} onChange={num("checkin_interval_min")} /></Field>
+          <Field label="Missed after (minutes)" hint="Grace before it counts as missed"><input type="number" min={1} max={120} className="input" value={f.checkin_grace_min} onChange={num("checkin_grace_min")} /></Field>
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="h-5 w-5 accent-gold" checked={f.checkin_note_required} onChange={(e) => set("checkin_note_required", e.target.checked)} />
+          Require a note on "Still on this task"
+        </label>
       </section>
 
       <section className="card space-y-4 p-5">

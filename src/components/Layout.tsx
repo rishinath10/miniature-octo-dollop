@@ -10,6 +10,7 @@ import {
 } from "./icons";
 import { TaskDrawer } from "./TaskDrawer";
 import { InstallBanner } from "./InstallBanner";
+import { CheckinBanner, CheckinProvider } from "./Checkin";
 
 interface Item { to: string; label: string; icon: ComponentType<{ className?: string }> }
 
@@ -42,6 +43,7 @@ export function Layout() {
   const overflowActive = overflow.some((i) => loc.pathname.startsWith(i.to));
 
   return (
+    <CheckinProvider>
     <div className="min-h-full md:flex">
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col bg-navy text-cream md:flex">
@@ -95,6 +97,7 @@ export function Layout() {
             You're offline. What you see may be out of date, and changes won't save until you reconnect.
           </div>
         )}
+        <CheckinBanner />
         <InstallBanner />
         <Outlet />
       </main>
@@ -150,5 +153,6 @@ export function Layout() {
 
       <TaskDrawer />
     </div>
+    </CheckinProvider>
   );
 }

@@ -107,16 +107,23 @@ await step("staff cannot see other people's attendance or presence", async () =>
   assert.ok(error);
 });
 
-await step("invalid sequences are blocked", async () => {
+await step("invalid sequences are blocked; check-ins and end-of-day clock-out work", async () => {
   const { error } = await st.rpc("clock_in");
   assert.match(error.message, /already clocked in/);
   const { error: e2 } = await st.rpc("end_lunch");
   assert.match(e2.message, /Lunch has not started/);
   assert.ifError((await st.rpc("start_lunch")).error);
-  const { error: e3 } = await st.rpc("clock_out");
+  const { error: e3 } = await st.rpc("submit_checkin", { p_kind: "final", p_note: "x" });
   assert.match(e3.message, /End your lunch/);
   assert.ifError((await st.rpc("end_lunch")).error);
-  assert.ifError((await st.rpc("clock_out")).error);
+  const { error: e4 } = await st.rpc("clock_out");
+  assert.match(e4.message, /end-of-day check-in/, "plain clock-out needs the end-of-day check-in");
+  const { error: e5 } = await st.rpc("submit_checkin", { p_kind: "still", p_note: "no task" });
+  assert.match(e5.message, /Choose the task/);
+  assert.ifError((await st.rpc("submit_checkin", { p_kind: "other", p_note: "Answering client emails" })).error);
+  assert.ifError((await st.rpc("submit_checkin", { p_kind: "final", p_note: "Done today: emails. Pending: none." })).error);
+  const { data: att } = await st.from("attendance").select("clock_out_at").single();
+  assert.ok(att.clock_out_at, "end-of-day check-in clocks out");
 });
 
 await step("deactivated staff can no longer sign in", async () => {

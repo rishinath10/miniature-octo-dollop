@@ -8,6 +8,7 @@ import type { Attendance as Row, AttendanceEdit } from "../lib/types";
 import { LateBadge } from "../components/badges";
 import { IconPlus } from "../components/icons";
 import { Empty, Field, LoadError, Modal, PageHeader, Spinner, useToast } from "../components/ui";
+import { CheckinLog } from "../components/CheckinLog";
 
 export default function Attendance() {
   const { isAdmin, people, personName } = useAuth();
@@ -22,11 +23,23 @@ export default function Attendance() {
   const [from, setFrom] = useState(() => addDaysYmd(todayLocal(), -29));
   const [to, setTo] = useState(todayLocal);
   const [editing, setEditing] = useState<Row | "new" | null>(null);
+  const [log, setLog] = useState<{ attendanceId: string; staffId: string; date: string } | null>(null);
 
   const { data: rows, error, reload } = useLoad(async () => {
     let q = supabase.from("attendance").select("*").gte("work_date", from).lte("work_date", to);
     if (staff) q = q.eq("staff_id", staff);
-    return unwrap(await q.order("work_date", { ascending: false }).order("clock_in_at")) as Row[];
+    const list = unwrap(await q.order("work_date", { ascending: false }).order("clock_in_at")) as Row[];
+    const counts: Record<string, { on: number; total: number; missed: number }> = {};
+    if (list.length) {
+      const { data: c } = await supabase.from("checkins").select("attendance_id, status").in("attendance_id", list.map((r) => r.id)).neq("status", "pending");
+      for (const x of (c ?? []) as { attendance_id: string; status: string }[]) {
+        const k = (counts[x.attendance_id] ??= { on: 0, total: 0, missed: 0 });
+        k.total++;
+        if (x.status === "on_time") k.on++;
+        if (x.status === "missed") k.missed++;
+      }
+    }
+    return list.map((r) => ({ ...r, ck: counts[r.id] ?? { on: 0, total: 0, missed: 0 } }));
   }, [staff, from, to]);
   useRealtime(["attendance"], reload, "attendance");
 
@@ -40,10 +53,10 @@ export default function Attendance() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const t = (d: string | null) => (d ? toHHmm(d) : "");
     const lines = [
-      ["Date", "Name", "Clock in", "Lunch start", "Lunch end", "Clock out", "Hours worked", "Late", "Notes"],
+      ["Date", "Name", "Clock in", "Lunch start", "Lunch end", "Clock out", "Hours worked", "Late", "Check-ins on time", "Check-ins missed", "Notes"],
       ...rows.map((r) => [
         r.work_date, personName(r.staff_id), t(r.clock_in_at), t(r.lunch_start_at), t(r.lunch_end_at), t(r.clock_out_at),
-        (workedMinutes(r) / 60).toFixed(2), r.is_late ? "Yes" : "No",
+        (workedMinutes(r) / 60).toFixed(2), r.is_late ? "Yes" : "No", `${r.ck.on}/${r.ck.total}`, String(r.ck.missed),
         [r.auto_closed && "Forgot to clock out (closed automatically)", r.edited_at && "Corrected by admin", !r.clock_out_at && "Still open"].filter(Boolean).join("; "),
       ]),
     ];
@@ -97,7 +110,7 @@ export default function Attendance() {
                   <th className="px-4 py-2.5 font-semibold">Date</th>
                   {isAdmin && <th className="px-4 py-2.5 font-semibold">Name</th>}
                   <th className="px-4 py-2.5 font-semibold">In</th><th className="px-4 py-2.5 font-semibold">Lunch</th>
-                  <th className="px-4 py-2.5 font-semibold">Out</th><th className="px-4 py-2.5 font-semibold">Worked</th>
+                  <th className="px-4 py-2.5 font-semibold">Out</th><th className="px-4 py-2.5 font-semibold">Worked</th><th className="px-4 py-2.5 font-semibold">Check-ins</th>
                   {isAdmin && <th className="px-4 py-2.5" />}
                 </tr>
               </thead>
@@ -114,6 +127,13 @@ export default function Attendance() {
                       {r.edited_at && <span className="chip bg-navy-50 text-navy" title={`Corrected by ${personName(r.edited_by)}`}>Corrected</span>}
                     </td>
                     <td className="px-4 py-2.5 tabular-nums">{fmtDuration(workedMinutes(r))}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">
+                      {r.ck.total ? (
+                        <button className="hover:underline" onClick={() => setLog({ attendanceId: r.id, staffId: r.staff_id, date: r.work_date })}>
+                          {r.ck.on}/{r.ck.total} on time{r.ck.missed > 0 && <span className="font-semibold text-red-600"> · {r.ck.missed} missed</span>}
+                        </button>
+                      ) : <span className="text-navy/40">—</span>}
+                    </td>
                     {isAdmin && (
                       <td className="px-2 py-1 text-right">
                         <button className="btn-ghost min-h-9 px-3 py-1 text-gold-600" onClick={() => setEditing(r)}>{r.auto_closed ? "Review" : "Edit"}</button>
@@ -126,6 +146,7 @@ export default function Attendance() {
           </div>
         </>
       )}
+      <CheckinLog target={log} onClose={() => setLog(null)} />
       {isAdmin && <EditModal target={editing} defaultStaff={staff} onClose={() => setEditing(null)} onSaved={reload} />}
     </div>
   );

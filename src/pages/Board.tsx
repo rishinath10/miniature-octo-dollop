@@ -17,6 +17,7 @@ import { NewTaskModal } from "../components/TaskForm";
 import { useOpenTask } from "../components/TaskDrawer";
 import { TaskFilters, useProjects, useTaskFilters } from "../components/TaskFilters";
 import { PageHeader, Spinner, useToast } from "../components/ui";
+import { AddUpdateModal } from "../components/AddUpdate";
 
 const DONE_DAYS = 14;
 
@@ -29,6 +30,9 @@ export default function Board() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [newIn, setNewIn] = useState<TaskStatus | null>(null);
   const dragging = useRef(false);
+  const [stats, setStats] = useState<Record<string, NoteStat>>({});
+  const [updating, setUpdating] = useState<Task | null>(null);
+  const { profile } = useAuth();
   const openTask = useOpenTask();
 
   const load = useCallback(async () => {
@@ -45,10 +49,12 @@ export default function Board() {
       return;
     }
     setTasks((data as Task[]) ?? []);
+    const st = await supabase.rpc("task_note_stats");
+    if (st.data) setStats(Object.fromEntries((st.data as NoteStat[]).map((x) => [x.task_id, x])));
   }, [project, assignee, toast]);
 
   useEffect(() => { load(); }, [load]);
-  useRealtime(["tasks"], load, "board");
+  useRealtime(["tasks", "task_activity"], load, "board");
 
   const columns = useMemo(() => {
     const m = Object.fromEntries(STATUSES.map((s) => [s.key, [] as Task[]])) as Record<TaskStatus, Task[]>;
@@ -126,7 +132,12 @@ export default function Board() {
               <Column key={s.key} status={s.key} label={s.label} tasks={columns[s.key]}
                 onAdd={isAdmin ? () => setNewIn(s.key) : undefined}>
                 {columns[s.key].map((t) => (
-                  <SortableCard key={t.id} task={t} project={projectMap[t.project_id]} onOpen={() => openTask(t.id)} />
+                  <SortableCard key={t.id} task={t} project={projectMap[t.project_id]} onOpen={() => {
+                      openTask(t.id);
+                      // Opening the task marks its updates as seen.
+                      setStats((m) => (m[t.id] ? { ...m, [t.id]: { ...m[t.id], seen_at: new Date().toISOString() } } : m));
+                    }}
+                    stat={stats[t.id]} me={profile?.id} onUpdate={() => setUpdating(t)} />
                 ))}
               </Column>
             ))}
@@ -138,9 +149,12 @@ export default function Board() {
       <NewTaskModal open={!!newIn} onClose={() => setNewIn(null)}
         defaults={{ status: newIn ?? "todo", project_id: project || undefined, assignee_id: assignee && assignee !== "none" ? assignee : undefined }}
         onCreated={load} />
+      <AddUpdateModal task={updating} onClose={() => setUpdating(null)} onSaved={load} />
     </div>
   );
 }
+
+interface NoteStat { task_id: string; notes: number; last_note_at: string; last_note_by: string | null; seen_at: string | null }
 
 function Column({ status, label, tasks, children, onAdd }: { status: TaskStatus; label: string; tasks: Task[]; children: React.ReactNode; onAdd?: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${status}` });
@@ -157,17 +171,19 @@ function Column({ status, label, tasks, children, onAdd }: { status: TaskStatus;
   );
 }
 
-function SortableCard({ task, project, onOpen }: { task: Task; project?: Project; onOpen: () => void }) {
+function SortableCard({ task, project, onOpen, stat, me, onUpdate }: { task: Task; project?: Project; onOpen: () => void; stat?: NoteStat; me?: string; onUpdate: () => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task.id });
   return (
     <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} {...attributes} {...listeners}
       className={isDragging ? "opacity-30" : ""} onClick={onOpen}>
-      <Card task={task} project={project} />
+      <Card task={task} project={project} stat={stat} me={me} onUpdate={onUpdate} />
     </div>
   );
 }
 
-function Card({ task, project, overlay }: { task: Task; project?: Project; overlay?: boolean }) {
+function Card({ task, project, overlay, stat, me, onUpdate }: { task: Task; project?: Project; overlay?: boolean; stat?: NoteStat; me?: string; onUpdate?: () => void }) {
+  // New since this person last opened the task, and written by someone else.
+  const unread = !!stat && stat.last_note_by !== me && (!stat.seen_at || stat.seen_at < stat.last_note_at);
   const { personName } = useAuth();
   const overdue = isOverdue(task);
   return (
@@ -187,6 +203,22 @@ function Card({ task, project, overlay }: { task: Task; project?: Project; overl
         )}
         <span className="ml-auto truncate text-navy/50">{task.assignee_id ? personName(task.assignee_id) : "Unassigned"}</span>
       </div>
+      {onUpdate && (
+        <div className="mt-2 flex items-center gap-2 border-t border-cream-200 pt-2 text-xs">
+          {stat && stat.notes > 0 && (
+            <span className={`flex items-center gap-1 ${unread ? "font-bold text-navy" : "text-navy/50"}`} title={unread ? "New update" : "Updates"}>
+              💬 {stat.notes}{unread && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="new" />}
+            </span>
+          )}
+          <button
+            className="ml-auto rounded-lg px-2 py-1 font-semibold text-gold-600 hover:bg-gold-50"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); onUpdate(); }}
+          >
+            + Add update
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -34,3 +34,17 @@ for f in /migrations/*.sql; do
 done
 
 echo "Migrations up to date (${applied} applied this run)."
+
+# Let the database scheduler call Edge Functions (check-in reminders). Upserted every deploy
+# so a rotated key is picked up.
+if [ -n "${SERVICE_ROLE_KEY:-}" ] && [ -n "${FUNCTIONS_URL:-}" ]; then
+  psql -v ON_ERROR_STOP=1 -q -v key="$SERVICE_ROLE_KEY" -v url="$FUNCTIONS_URL" <<'SQL'
+select case when exists (select 1 from vault.secrets where name = 'dds_service_role_key')
+  then vault.update_secret((select id from vault.secrets where name = 'dds_service_role_key'), :'key')
+  else vault.create_secret(:'key', 'dds_service_role_key') end;
+select case when exists (select 1 from vault.secrets where name = 'dds_functions_url')
+  then vault.update_secret((select id from vault.secrets where name = 'dds_functions_url'), :'url')
+  else vault.create_secret(:'url', 'dds_functions_url') end;
+SQL
+  echo "Scheduler credentials stored in Vault."
+fi

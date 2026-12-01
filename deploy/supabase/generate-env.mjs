@@ -5,7 +5,7 @@
 //
 // Keep the output in your password manager. Anyone with JWT_SECRET or SERVICE_ROLE_KEY has
 // full access to the database. Never commit it.
-import { createHmac, randomBytes } from "node:crypto";
+import { createECDH, createHmac, randomBytes } from "node:crypto";
 
 const [apiUrl = "https://api.team.ddsmarine.com", siteUrl = "https://team.ddsmarine.com"] = process.argv.slice(2);
 const b64url = (b) => Buffer.from(b).toString("base64url");
@@ -21,6 +21,10 @@ const sign = (payload) => {
   return `${head}.${body}.${sig}`;
 };
 
+// Web Push (VAPID) key pair for check-in reminders: P-256, base64url.
+const ecdh = createECDH("prime256v1");
+ecdh.generateKeys();
+
 const env = {
   SUPABASE_PUBLIC_URL: apiUrl.replace(/\/$/, ""),
   SITE_URL: siteUrl.replace(/\/$/, ""),
@@ -32,6 +36,9 @@ const env = {
   SECRET_KEY_BASE: randomBytes(48).toString("base64"),
   REALTIME_DB_ENC_KEY: hex(8), // must be exactly 16 characters
   PG_META_CRYPTO_KEY: hex(16),
+  VAPID_PUBLIC_KEY: b64url(ecdh.getPublicKey()),
+  VAPID_PRIVATE_KEY: b64url(ecdh.getPrivateKey()),
+  VAPID_SUBJECT: "mailto:admin@ddsmarine.com",
   DASHBOARD_USERNAME: "dds",
   DASHBOARD_PASSWORD: hex(16),
   // Set to "studio" to run Supabase Studio (reachable only through an SSH tunnel).

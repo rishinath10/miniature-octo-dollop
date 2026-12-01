@@ -3,6 +3,7 @@ import { useAuth } from "../lib/auth";
 import { errorMessage, supabase } from "../lib/supabase";
 import { ROLE_LABEL } from "../lib/types";
 import { Field, PageHeader, useToast } from "../components/ui";
+import { RemindersCard } from "../components/Reminders";
 
 export default function Account() {
   const { profile, refresh } = useAuth();
@@ -39,6 +40,7 @@ export default function Account() {
         <Field label="Confirm new password"><input className="input" type="password" minLength={8} required autoComplete="new-password" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} /></Field>
         <div className="flex justify-end"><button className="btn-primary">Change password</button></div>
       </form>
+      <section className="card p-5"><RemindersCard compact /></section>
       <section className="card space-y-2 p-5 text-sm">
         <h2 className="font-bold">Install on your phone</h2>
         <p><b>Android (Chrome):</b> open the menu ⋮ and tap <b>Install app</b> or <b>Add to Home screen</b>.</p>

@@ -10,6 +10,7 @@ import {
 } from "../lib/types";
 import { IconRepeat } from "./icons";
 import { Spinner, useConfirm, useToast } from "./ui";
+import { Linkify, extractLinks, linkLabel } from "../lib/links";
 
 /** Open a task drawer from anywhere: keeps the current page and adds ?task=<id>. */
 export function useOpenTask() {
@@ -82,6 +83,10 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
     setChecklist((c.data as ChecklistItem[]) ?? []);
     setActivity((a.data as Activity[]) ?? []);
     setNextId(n.data?.id ?? null);
+  }, [id]);
+
+  useEffect(() => {
+    supabase.rpc("mark_task_seen", { p_task: id });
   }, [id]);
 
   useEffect(() => {
@@ -291,6 +296,27 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
           onRemove={(i) => removeItem("checklist_items", i)}
         />
 
+        {/* Links posted on this task */}
+        {(() => {
+          const links = activity.flatMap((a) => extractLinks(a.note).map((url) => ({ url, a })));
+          if (!links.length) return null;
+          return (
+            <section>
+              <h3 className="label">Links ({links.length})</h3>
+              <ul className="divide-y divide-cream-200 rounded-xl bg-white ring-1 ring-black/5">
+                {links.map(({ url, a }, i) => (
+                  <li key={a.id + i} className="flex items-center gap-3 px-3 py-2 text-sm">
+                    <a href={url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1 truncate font-medium text-blue-700 hover:underline">
+                      <span className="mr-1.5 rounded bg-blue-50 px-1 py-px text-[11px] font-bold text-blue-800">{linkLabel(url)}</span>{url}
+                    </a>
+                    <span className="shrink-0 text-xs text-navy/50">{a.actor_id ? personName(a.actor_id).split(" ")[0] : ""} · {fmtDateTime(a.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })()}
+
         {/* Activity */}
         <section>
           <h3 className="label">Activity</h3>
@@ -298,7 +324,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
             <textarea
               className="input min-h-11 flex-1"
               rows={1}
-              placeholder="Add an update…"
+              placeholder="Add an update, remark or https:// link…"
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -312,7 +338,7 @@ function TaskDetail({ id, onClose }: { id: string; onClose: () => void }) {
                   <span className="font-semibold">{a.actor_id ? personName(a.actor_id) : "System"}</span>{" "}
                   <ActivityText a={a} />
                 </div>
-                {a.note && <div className="mt-1 whitespace-pre-wrap rounded-lg bg-white p-2.5 text-sm ring-1 ring-black/5">{a.note}</div>}
+                {a.note && <div className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-white p-2.5 text-sm ring-1 ring-black/5"><Linkify text={a.note} /></div>}
                 <div className="mt-0.5 text-xs text-navy/50">
                   {fmtDateTime(a.created_at)}{a.source === "telegram" && " · via Telegram"}
                 </div>

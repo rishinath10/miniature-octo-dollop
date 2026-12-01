@@ -8,6 +8,8 @@ import { LateBadge, PriorityBadge, StatusBadge } from "../components/badges";
 import { useOpenTask } from "../components/TaskDrawer";
 import { IconRepeat } from "../components/icons";
 import { Empty, LoadError, PageHeader, Spinner, useConfirm, useToast } from "../components/ui";
+import { useCheckin } from "../components/Checkin";
+import { RemindersCard } from "../components/Reminders";
 
 type Action = "clock_in" | "start_lunch" | "end_lunch" | "clock_out";
 
@@ -35,6 +37,7 @@ export default function MyDay() {
   const confirm = useConfirm();
   const openTask = useOpenTask();
   const online = useOnline();
+  const checkin = useCheckin();
   const [busy, setBusy] = useState<Action | null>(null);
   useTick(30000);
 
@@ -65,6 +68,7 @@ export default function MyDay() {
   useRealtime(["attendance", "tasks"], reload, "myday");
 
   const act = async (action: Action) => {
+    if (action === "clock_out" && checkin.state?.enabled) return checkin.open("final");
     if (action === "clock_out" && !(await confirm({ title: "Clock out for today?", body: "You can't clock in again today after this.", confirmLabel: "Clock out" }))) return;
     setBusy(action);
     let { error: err } = await supabase.rpc(action);
@@ -74,6 +78,7 @@ export default function MyDay() {
       ({ error: err } = await supabase.rpc(action));
     }
     const fresh = await reload();
+    checkin.reload();
     setBusy(null);
     if (!err || achieved(action, fresh?.att ?? null)) toast(DONE_TEXT[action]);
     else toast(errorMessage(err), "error");
@@ -146,6 +151,17 @@ export default function MyDay() {
             )}
           </div>
           {!online && !out && <p className="mt-3 text-sm text-amber-200">You're offline. Reconnect to clock in or out.</p>}
+          {att && !out && !onLunch && checkin.state?.enabled && checkin.state.due_at && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 px-4 py-3 text-sm">
+              <span>
+                {checkin.due ? <b className="text-gold">Hourly check-in due now</b> : <>Next check-in at <b>{fmtTime(checkin.state.due_at)}</b></>}
+                {checkin.state.missed_today > 0 && <span className="text-cream/60"> · {checkin.state.missed_today} missed today</span>}
+              </span>
+              <button className="rounded-xl bg-cream px-3 py-1.5 font-semibold text-navy hover:bg-white" onClick={() => checkin.open("hourly")}>
+                {checkin.due ? "Check in now" : "Update now"}
+              </button>
+            </div>
+          )}
         </div>
 
         <ol className="grid grid-cols-4 border-t border-white/10 bg-black/15 text-center text-xs">
@@ -155,6 +171,8 @@ export default function MyDay() {
           <Step label="Clock out" time={att?.clock_out_at} />
         </ol>
       </section>
+
+      {att && !out && checkin.state?.enabled && <RemindersCard />}
 
       <TaskSection title="Overdue" tone="red" tasks={overdue} projects={projects} onOpen={openTask} onStart={startTask} />
       <TaskSection title="Due today" tasks={dueToday} projects={projects} onOpen={openTask} onStart={startTask} />
