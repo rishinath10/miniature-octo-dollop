@@ -152,15 +152,15 @@ services:
       DISABLE_HEALTHCHECK_LOGGING: "true"
 
   functions:
-    image: supabase/edge-runtime:v1.77.9
+    # Built on every deploy with the function code inside (see functions.Dockerfile).
+    build:
+      context: ../../supabase/functions
+      dockerfile: ../../deploy/supabase/functions.Dockerfile
+      additional_contexts:
+        router: ./volumes/functions
     mem_limit: 512m
     restart: unless-stopped
     volumes:
-      - ./volumes/functions/main:/home/deno/functions/main:ro
-      - ./volumes/functions/deno.jsonc:/home/deno/functions/deno.jsonc:ro
-      # The app's Edge Function, straight from the repo.
-      - ../../supabase/functions/admin-users:/home/deno/functions/admin-users:ro
-      - ../../supabase/functions/push:/home/deno/functions/push:ro
       - deno-cache:/root/.cache/deno
     healthcheck:
       test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/9000'"]
