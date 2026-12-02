@@ -32,6 +32,9 @@ body {
 
 /* Keep content clear of the iPhone home indicator. */
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+/* Keeps normal padding and adds the iPhone home-bar space on top (never less than the padding). */
+.pb-safe-5 { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+.pb-safe-3 { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
 .pt-safe { padding-top: env(safe-area-inset-top); }
 
 @utility card { @apply rounded-2xl bg-white shadow-[0_1px_2px_rgba(14,34,64,0.06),0_6px_20px_-8px_rgba(14,34,64,0.12)] ring-1 ring-navy/5; }

@@ -19,6 +19,7 @@ export interface Profile {
   last_activity_at: string | null;
   last_activity_source: Source | null;
   must_change_password: boolean;
+  deleted_at: string | null;
   created_at: string;
 }
 
@@ -158,6 +159,7 @@ export interface Person {
   full_name: string;
   role: Role;
   is_active: boolean;
+  deleted: boolean;
 }
 
 export type LiveState = "online" | "idle" | "on_break" | "offline";

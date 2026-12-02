@@ -84,7 +84,7 @@ export default function Attendance() {
             <span className="label">Staff</span>
             <select className="input w-auto" value={staff} onChange={(e) => setStaff(e.target.value)}>
               <option value="">Everyone</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}{!p.is_active && " (inactive)"}</option>)}
+              {people.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.deleted ? " (deleted)" : !p.is_active ? " (inactive)" : ""}</option>)}
             </select>
           </label>
         )}

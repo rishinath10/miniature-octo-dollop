@@ -130,7 +130,7 @@ export function Layout() {
 
       {moreOpen && (
         <div className="fixed inset-0 z-50 bg-navy/40 md:hidden" onClick={() => setMoreOpen(false)}>
-          <div className="pb-safe absolute inset-x-0 bottom-0 rounded-t-2xl bg-cream p-3" onClick={(e) => e.stopPropagation()}>
+          <div className="pb-safe-3 absolute inset-x-0 bottom-0 rounded-t-2xl bg-cream p-3" onClick={(e) => e.stopPropagation()}>
             {overflow.map((i) => (
               <NavLink
                 key={i.to}

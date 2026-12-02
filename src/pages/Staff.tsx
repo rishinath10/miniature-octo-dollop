@@ -14,6 +14,7 @@ export default function Staff() {
   const [rows, setRows] = useState<Profile[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
+  const [showDeleted, setShowDeleted] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("profiles").select("*").order("is_active", { ascending: false }).order("full_name");
@@ -34,13 +35,39 @@ export default function Staff() {
     }
   };
 
+  const remove = async (p: Profile) => {
+    const ok = await confirm({
+      title: `Delete ${p.full_name}?`,
+      body: (
+        <>
+          <p>Their login is removed permanently and they can never sign in again with this account.</p>
+          <p className="mt-2">Their attendance, check-ins and task history are <b>kept</b> for your records. Their unfinished tasks become unassigned.</p>
+          <p className="mt-2">This can't be undone. To pause access instead, use Deactivate.</p>
+        </>
+      ),
+      confirmLabel: "Delete permanently",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await adminUsers({ action: "delete", user_id: p.id });
+      toast(`${p.full_name} deleted`);
+      load();
+      refresh();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
   if (!rows) return <Spinner />;
+  const deletedCount = rows.filter((p) => p.deleted_at).length;
+  const visible = rows.filter((p) => showDeleted || !p.deleted_at);
   return (
     <div>
       <PageHeader title="Staff" subtitle="Only you (super admin) can add people or change roles."
         actions={<button className="btn-primary" onClick={() => setAdding(true)}><IconPlus className="h-4 w-4" />Add person</button>} />
       <div className="card divide-y divide-cream-200">
-        {rows.map((p) => (
+        {visible.map((p) => (
           <div key={p.id} className={`flex flex-wrap items-center gap-3 p-4 ${p.is_active ? "" : "opacity-50"}`}>
             <Avatar name={p.full_name} />
             <div className="min-w-0 flex-1">
@@ -50,19 +77,30 @@ export default function Staff() {
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="chip bg-navy-50 text-navy">{ROLE_LABEL[p.role]}</span>
               <span className="chip bg-cream text-navy/70">{p.work_mode === "wfh" ? "WFH" : "Office"}</span>
-              {!p.is_active && <span className="chip bg-slate-200 text-slate-600">Inactive</span>}
+              {p.deleted_at ? <span className="chip bg-red-100 text-red-700">Deleted</span>
+                : !p.is_active && <span className="chip bg-slate-200 text-slate-600">Inactive</span>}
               {p.is_active && p.must_change_password && <span className="chip bg-amber-100 text-amber-800" title="Hasn't signed in and chosen a password yet">Not signed in yet</span>}
               <span className="text-navy/50">active {ago(p.last_activity_at)}</span>
             </div>
-            <div className="flex gap-1">
-              <button className="btn-ghost px-3 py-1.5" onClick={() => setEditing(p)}>Edit</button>
-              {p.id !== me?.id && (
-                <button className="btn-ghost px-3 py-1.5" onClick={() => toggleActive(p)}>{p.is_active ? "Deactivate" : "Reactivate"}</button>
-              )}
-            </div>
+            {!p.deleted_at && (
+              <div className="flex gap-1">
+                <button className="btn-ghost px-3 py-1.5" onClick={() => setEditing(p)}>Edit</button>
+                {p.id !== me?.id && (
+                  <button className="btn-ghost px-3 py-1.5" onClick={() => toggleActive(p)}>{p.is_active ? "Deactivate" : "Reactivate"}</button>
+                )}
+                {p.id !== me?.id && (
+                  <button className="btn-ghost px-3 py-1.5 text-red-600 hover:bg-red-50" onClick={() => remove(p)}>Delete</button>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>
+      {deletedCount > 0 && (
+        <button className="mt-3 text-sm font-semibold text-navy/60 hover:underline" onClick={() => setShowDeleted((v) => !v)}>
+          {showDeleted ? "Hide deleted people" : `Show deleted people (${deletedCount})`}
+        </button>
+      )}
       <AddModal open={adding} onClose={() => setAdding(false)} onSaved={() => { load(); refresh(); }} />
       <EditModal person={editing} onClose={() => setEditing(null)} onSaved={() => { load(); refresh(); }} />
     </div>

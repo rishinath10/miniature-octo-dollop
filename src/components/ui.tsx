@@ -116,11 +116,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {opts && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-navy/50 p-4 sm:items-center" onMouseDown={() => answer(false)}>
-          <div role="alertdialog" aria-label={opts.title} className="pb-safe w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+          <div role="alertdialog" aria-label={opts.title} className="pb-safe-5 w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold">{opts.title}</h2>
             {opts.body && <div className="mt-2 text-sm text-navy/70">{opts.body}</div>}
             <div className="mt-5 grid grid-cols-2 gap-2">
-              <button className="btn-ghost ring-1 ring-cream-200" onClick={() => answer(false)}>Cancel</button>
+              <button className="btn-ghost ring-1 ring-navy/20" onClick={() => answer(false)}>Cancel</button>
               <button autoFocus className={opts.danger ? "btn-danger" : "btn-primary"} onClick={() => answer(true)}>
                 {opts.confirmLabel ?? "Confirm"}
               </button>

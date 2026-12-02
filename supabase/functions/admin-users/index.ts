@@ -5,6 +5,7 @@
 //   { action: "create", email, password, full_name, role, work_mode }
 //   { action: "update", user_id, full_name?, role?, work_mode?, is_active? }
 //   { action: "set_password", user_id, password }
+//   { action: "delete", user_id }   → removes the login, keeps history
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const ROLES = ["super_admin", "admin", "staff"] as const;
@@ -113,6 +114,9 @@ Deno.serve(async (req) => {
         }
         if (Object.keys(patch).length === 0) throw new HttpError(400, "Nothing to update");
 
+        const { data: existing } = await admin.from("profiles").select("deleted_at").eq("id", user_id).maybeSingle();
+        if (!existing) throw new HttpError(404, "Person not found");
+        if (existing.deleted_at) throw new HttpError(400, "This account was deleted. Add the person again instead.");
         const { error } = await admin.from("profiles").update(patch).eq("id", user_id);
         if (error) throw new HttpError(400, error.message);
 
@@ -133,6 +137,33 @@ Deno.serve(async (req) => {
           const { error: aErr } = await admin.auth.admin.updateUserById(user_id, authPatch);
           if (aErr) throw new HttpError(400, aErr.message);
         }
+        return json({ ok: true });
+      }
+
+      case "delete": {
+        // Removes the login for good; keeps the person's history (see finalize_staff_deletion).
+        const user_id = str(body.user_id, "user_id");
+        if (user_id === userData.user.id) throw new HttpError(400, "You cannot delete yourself");
+        const { data: target } = await admin.from("profiles").select("id, email, role, is_active, deleted_at").eq("id", user_id).maybeSingle();
+        if (!target) throw new HttpError(404, "Person not found");
+        if (target.deleted_at) throw new HttpError(400, "Already deleted");
+        if (target.role === "super_admin" && target.is_active) {
+          const { count } = await admin.from("profiles").select("id", { count: "exact", head: true })
+            .eq("role", "super_admin").eq("is_active", true).is("deleted_at", null).neq("id", user_id);
+          if (!count) throw new HttpError(400, "There must always be at least one active super admin");
+        }
+        // Free the email address (so the person can be added again later) and lock the login.
+        const { error: aErr } = await admin.auth.admin.updateUserById(user_id, {
+          email: `deleted+${user_id}@deleted.invalid`,
+          email_confirm: true,
+          password: crypto.randomUUID() + crypto.randomUUID(),
+          ban_duration: BAN_FOREVER,
+        });
+        if (aErr) throw new HttpError(400, aErr.message);
+        const { error: dErr } = await admin.rpc("finalize_staff_deletion", {
+          p_user: user_id, p_actor: userData.user.id, p_email: target.email,
+        });
+        if (dErr) throw new HttpError(400, dErr.message);
         return json({ ok: true });
       }
 

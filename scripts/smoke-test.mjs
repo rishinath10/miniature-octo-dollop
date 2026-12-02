@@ -133,6 +133,27 @@ await step("deactivated staff can no longer sign in", async () => {
   assert.ok(r.error, "sign-in should be refused");
 });
 
+await step("super admin deletes staff: login gone, history kept, email reusable", async () => {
+  const { error: e0 } = await adminUsers(md, { action: "delete", user_id: staffId });
+  assert.equal(e0?.status, 403, "admin (not super admin) cannot delete");
+  const { error } = await adminUsers(su, { action: "delete", user_id: staffId });
+  if (error) throw new Error(error.message);
+  const { data: prof } = await svc.from("profiles").select("email, is_active, deleted_at").eq("id", staffId).single();
+  assert.equal(prof.email, staffEmail);
+  assert.equal(prof.is_active, false);
+  assert.ok(prof.deleted_at);
+  const { count } = await svc.from("attendance").select("id", { count: "exact", head: true }).eq("staff_id", staffId);
+  assert.ok(count > 0, "attendance kept");
+  const r = await client().auth.signInWithPassword({ email: staffEmail, password: pw });
+  assert.ok(r.error, "deleted person cannot sign in");
+  const { error: e2 } = await adminUsers(su, { action: "update", user_id: staffId, is_active: true });
+  assert.ok(e2, "cannot reactivate a deleted account");
+  const { error: e3 } = await adminUsers(su, { action: "create", email: staffEmail, password: pw, full_name: "Smoke Staff again", role: "staff" });
+  if (e3) throw new Error("email should be reusable: " + e3.message);
+  const { error: e4 } = await adminUsers(su, { action: "delete", user_id: (await su.auth.getUser()).data.user.id });
+  assert.match(e4.message, /cannot delete yourself/);
+});
+
 console.log(`\nAll ${passed} smoke steps passed`);
 await Promise.all([su, md, st].map((c) => c.removeAllChannels()));
 process.exit(0);
