@@ -16,8 +16,17 @@ const json = (body: unknown, status = 200) =>
 const PUBLIC = Deno.env.get("VAPID_PUBLIC_KEY") ?? "";
 const PRIVATE = Deno.env.get("VAPID_PRIVATE_KEY") ?? "";
 const SUBJECT = Deno.env.get("VAPID_SUBJECT") ?? "mailto:admin@example.com";
-const configured = !!PUBLIC && !!PRIVATE;
-if (configured) webpush.setVapidDetails(SUBJECT, PUBLIC, PRIVATE);
+// Never crash at start-up over a bad key: report it instead (see GET).
+let setupError: string | null = null;
+if (!PUBLIC || !PRIVATE) setupError = "VAPID keys are not set";
+else {
+  try {
+    webpush.setVapidDetails(SUBJECT, PUBLIC.trim(), PRIVATE.trim());
+  } catch (e) {
+    setupError = (e as Error).message;
+  }
+}
+const configured = !setupError;
 
 interface Sub { endpoint: string; p256dh: string; auth: string }
 
@@ -38,7 +47,16 @@ async function send(sub: Sub, payload: Record<string, unknown>) {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
-  if (req.method === "GET") return json({ publicKey: PUBLIC || null });
+  if (req.method === "GET") {
+    return json({
+      publicKey: configured ? PUBLIC.trim() : null,
+      // Diagnostics only (no secret values): lengths help spot truncated or quoted keys.
+      setupError,
+      publicKeyLength: PUBLIC.length,
+      privateKeyLength: PRIVATE.length,
+      subjectOk: /^(mailto:|https:)/.test(SUBJECT),
+    });
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
   if (!configured) return json({ error: "Reminders are not set up on the server yet" }, 503);
 
