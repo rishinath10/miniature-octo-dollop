@@ -9,7 +9,7 @@ import {
   IconBoard, IconCalendar, IconClock, IconFolder, IconList, IconMore, IconPulse, IconSettings, IconUser, IconUsers,
 } from "./icons";
 import { TaskDrawer } from "./TaskDrawer";
-import { InstallBanner } from "./InstallBanner";
+import { InstallBanner, InstallButton } from "./InstallBanner";
 import { CheckinBanner, CheckinProvider } from "./Checkin";
 
 interface Item { to: string; label: string; icon: ComponentType<{ className?: string }> }
@@ -70,6 +70,7 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
+        <InstallButton />
         <div className="flex items-center gap-3 border-t border-white/10 px-4 py-4 text-sm">
           <Avatar name={profile?.full_name ?? "?"} size={36} />
           <div className="min-w-0 flex-1">
@@ -91,7 +92,7 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8">
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-4 md:px-8 md:pb-10 md:pt-8">
         {!online && (
           <div role="status" className="mb-4 rounded-xl bg-amber-100 px-4 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-300">
             You're offline. What you see may be out of date, and changes won't save until you reconnect.

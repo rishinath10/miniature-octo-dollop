@@ -159,7 +159,7 @@ interface NoteStat { task_id: string; notes: number; last_note_at: string; last_
 function Column({ status, label, tasks, children, onAdd }: { status: TaskStatus; label: string; tasks: Task[]; children: React.ReactNode; onAdd?: () => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: `col:${status}` });
   return (
-    <section className={`flex w-[82vw] max-w-72 shrink-0 snap-start flex-col rounded-xl p-2 sm:w-72 lg:w-auto lg:min-w-0 lg:max-w-none lg:flex-1 lg:shrink ${isOver ? "bg-gold-50" : "bg-cream-200/60"}`}>
+    <section className={`flex w-[82vw] max-w-72 shrink-0 snap-start flex-col rounded-xl p-2 sm:w-72 lg:w-auto lg:min-w-56 lg:max-w-none lg:flex-1 lg:shrink ${isOver ? "bg-gold-50" : "bg-cream-200/60"}`}>
       <header className="flex items-center justify-between px-1.5 pb-2 pt-1">
         <h2 className="text-sm font-bold">{label} <span className="font-normal text-navy/50">{tasks.length}</span></h2>
         {onAdd && <button className="rounded p-1 text-navy/50 hover:bg-white hover:text-navy" onClick={onAdd} aria-label={`Add task to ${label}`}><IconPlus className="h-4 w-4" /></button>}

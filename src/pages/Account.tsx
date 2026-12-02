@@ -4,6 +4,7 @@ import { errorMessage, supabase } from "../lib/supabase";
 import { ROLE_LABEL } from "../lib/types";
 import { Field, PageHeader, useToast } from "../components/ui";
 import { RemindersCard } from "../components/Reminders";
+import { InstallButton } from "../components/InstallBanner";
 
 export default function Account() {
   const { profile, refresh } = useAuth();
@@ -41,10 +42,11 @@ export default function Account() {
         <div className="flex justify-end"><button className="btn-primary">Change password</button></div>
       </form>
       <section className="card p-5"><RemindersCard compact /></section>
-      <section className="card space-y-2 p-5 text-sm">
-        <h2 className="font-bold">Install on your phone</h2>
-        <p><b>Android (Chrome):</b> open the menu ⋮ and tap <b>Install app</b> or <b>Add to Home screen</b>.</p>
-        <p><b>iPhone (Safari):</b> tap <b>Share</b> then <b>Add to Home Screen</b>. Notifications need iOS 16.4 or later and the app opened from the Home Screen.</p>
+      <section className="card space-y-3 p-5 text-sm">
+        <h2 className="font-bold">Install the app</h2>
+        <InstallButton variant="card" />
+        <p className="text-navy/60"><b>Computer (Chrome or Edge):</b> click the install icon at the right of the address bar, or the button above. It then opens in its own window; right-click its taskbar or dock icon for My Day, Board and Projects.</p>
+        <p className="text-navy/60"><b>Mac (Safari):</b> File → Add to Dock. <b>Android:</b> menu ⋮ → Install app. <b>iPhone:</b> Share → Add to Home Screen (iOS 16.4+ for notifications).</p>
       </section>
       <button className="btn-ghost text-red-700" onClick={() => supabase.auth.signOut()}>Sign out</button>
     </div>
