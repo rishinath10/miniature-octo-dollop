@@ -226,3 +226,23 @@ export const ROLE_LABEL: Record<Role, string> = {
   admin: "Admin",
   staff: "Staff",
 };
+
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  created_at: string;
+}
+
+export interface TemplateTask {
+  id: string;
+  template_id: string;
+  title: string;
+  description: string;
+  priority: Priority;
+  due_offset_days: number | null;
+  recurrence: Recurrence;
+  checklist: string[];
+  position: number;
+}

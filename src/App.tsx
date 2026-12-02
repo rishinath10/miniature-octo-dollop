@@ -13,6 +13,7 @@ import Attendance from "./pages/Attendance";
 import Settings from "./pages/Settings";
 import Staff from "./pages/Staff";
 import Account from "./pages/Account";
+import Templates from "./pages/Templates";
 import SetPassword from "./pages/SetPassword";
 
 export default function App() {
@@ -50,6 +51,7 @@ export default function App() {
         <Route path="calendar" element={<Calendar />} />
         <Route path="projects" element={<Projects />} />
         <Route path="projects/:id" element={<ProjectPage />} />
+        {isAdmin && <Route path="templates" element={<Templates />} />}
         <Route path="attendance" element={<Attendance />} />
         {isSuperAdmin && <Route path="settings" element={<Settings />} />}
         {isSuperAdmin && <Route path="staff" element={<Staff />} />}

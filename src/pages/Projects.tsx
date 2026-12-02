@@ -9,6 +9,7 @@ import { NewTaskModal } from "../components/TaskForm";
 import { useOpenTask } from "../components/TaskDrawer";
 import { IconPlus } from "../components/icons";
 import { Empty, Field, Modal, PageHeader, Spinner, useConfirm, useToast } from "../components/ui";
+import { TemplatePicker } from "../components/TemplatePicker";
 
 const COLORS = ["#C8973F", "#0E2240", "#2563EB", "#059669", "#DC2626", "#7C3AED", "#DB2777", "#EA580C", "#0891B2", "#64748B"];
 
@@ -18,6 +19,7 @@ export default function Projects() {
   const [tasks, setTasks] = useState<Pick<Task, "project_id" | "status">[]>([]);
   const [editing, setEditing] = useState<Project | "new" | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   const load = useCallback(async () => {
     const [p, t] = await Promise.all([
@@ -48,7 +50,11 @@ export default function Projects() {
       <PageHeader
         title="Projects"
         subtitle={isAdmin ? undefined : "Projects with tasks assigned to you."}
-        actions={isAdmin && <button className="btn-primary" onClick={() => setEditing("new")}><IconPlus className="h-4 w-4" />New project</button>}
+        actions={isAdmin && <>
+          <Link className="btn-ghost" to="/templates">Templates</Link>
+          <button className="btn-ghost ring-1 ring-cream-200" onClick={() => setEditing("new")}><IconPlus className="h-4 w-4" />Blank project</button>
+          <button className="btn-primary" onClick={() => setPicking(true)}><IconPlus className="h-4 w-4" />From template</button>
+        </>}
       />
       {visible.length === 0 ? (
         <Empty>{isAdmin ? "No projects yet. Create the first one." : "No projects yet."}</Empty>
@@ -80,6 +86,7 @@ export default function Projects() {
         </button>
       )}
       <ProjectModal project={editing} onClose={() => setEditing(null)} onSaved={load} />
+      <TemplatePicker open={picking} onClose={() => setPicking(false)} />
     </div>
   );
 }
@@ -170,6 +177,13 @@ export function ProjectPage() {
     nav("/projects");
   };
 
+  const saveAsTemplate = async () => {
+    const { data, error } = await supabase.rpc("save_project_as_template", { p_project: project.id, p_name: `${project.name} (template)` });
+    if (error) return toast(errorMessage(error), "error");
+    toast("Saved as a template. You can rename and edit it on the Templates page.");
+    nav(`/templates#${data}`);
+  };
+
   const pmap = { [project.id]: project };
   return (
     <div>
@@ -181,6 +195,7 @@ export function ProjectPage() {
           <Link className="btn-ghost" to={`/board?project=${project.id}`}>Board</Link>
           <Link className="btn-ghost" to={`/calendar?project=${project.id}`}>Calendar</Link>
           {isAdmin && <button className="btn-ghost" onClick={() => setEditing(true)}>Edit</button>}
+          {isAdmin && tasks.length > 0 && <button className="btn-ghost" onClick={saveAsTemplate}>Save as template</button>}
           {isAdmin && <button className="btn-primary" onClick={() => setAdding(true)}><IconPlus className="h-4 w-4" />Task</button>}
         </>}
       />
