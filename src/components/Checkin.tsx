@@ -27,7 +27,7 @@ export function CheckinProvider({ children }: { children: ReactNode }) {
   useTick(20000);
 
   const reload = useCallback(async () => {
-    if (!profile) return;
+    if (!profile || profile.role !== "staff") return;
     const { data, error } = await supabase.rpc("my_checkin_state");
     if (!error && data?.[0]) setState(data[0] as CheckinState);
   }, [profile]);

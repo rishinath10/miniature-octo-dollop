@@ -45,7 +45,7 @@ export default function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Navigate to={isAdmin ? "/dashboard" : "/my-day"} replace />} />
-        <Route path="my-day" element={<MyDay />} />
+        <Route path="my-day" element={isAdmin ? <Navigate to="/dashboard" replace /> : <MyDay />} />
         {isAdmin && <Route path="dashboard" element={<Dashboard />} />}
         <Route path="board" element={<Board />} />
         <Route path="calendar" element={<Calendar />} />

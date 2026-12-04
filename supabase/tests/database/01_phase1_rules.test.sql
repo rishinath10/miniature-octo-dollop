@@ -73,8 +73,12 @@ select is((attendance_action('00000000-0000-0000-0000-0000000000b2', 'clock_in',
 select is((attendance_action('00000000-0000-0000-0000-0000000000b2', 'clock_in', 'app',
            '2026-11-14 11:00+08')).is_late, false, 'Saturday (not a work day) is never late');
 -- 00:30 MYT on the 13th is still the 12th in UTC; work_date must follow Malaysia time.
-select is((attendance_action('00000000-0000-0000-0000-0000000000a2', 'clock_in', 'app',
+select is((attendance_action('00000000-0000-0000-0000-0000000000b2', 'clock_in', 'app',
            '2026-11-13 00:30+08')).work_date, '2026-11-13'::date, 'work_date uses Malaysia date, not UTC');
+select throws_ok($$ select attendance_action('00000000-0000-0000-0000-0000000000a2', 'clock_in', 'app', '2026-11-13 09:00+08') $$,
+  'P0001', null, 'admins do not clock in');
+select throws_ok($$ select attendance_action('00000000-0000-0000-0000-0000000000a1', 'clock_in', 'app', '2026-11-13 09:00+08') $$,
+  'P0001', null, 'the super admin does not clock in');
 select ok((select last_activity_at is not null from profiles where id = '00000000-0000-0000-0000-0000000000b1'),
   'clock events update last_activity_at');
 

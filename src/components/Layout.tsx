@@ -18,8 +18,9 @@ export function useNavItems() {
   const { isAdmin, isSuperAdmin } = useAuth();
   const items: Item[] = [];
   if (isAdmin) items.push({ to: "/dashboard", label: "Live", icon: IconPulse });
+  // Only staff clock in; admins and the super admin start on Live status.
+  if (!isAdmin) items.push({ to: "/my-day", label: "My Day", icon: IconClock });
   items.push(
-    { to: "/my-day", label: "My Day", icon: IconClock },
     { to: "/board", label: "Board", icon: IconBoard },
     { to: "/calendar", label: "Calendar", icon: IconCalendar },
     { to: "/projects", label: "Projects", icon: IconFolder },

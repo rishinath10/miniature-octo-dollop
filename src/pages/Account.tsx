@@ -41,7 +41,7 @@ export default function Account() {
         <Field label="Confirm new password"><input className="input" type="password" minLength={8} required autoComplete="new-password" value={pw.b} onChange={(e) => setPw({ ...pw, b: e.target.value })} /></Field>
         <div className="flex justify-end"><button className="btn-primary">Change password</button></div>
       </form>
-      <section className="card p-5"><RemindersCard compact /></section>
+      {profile.role === "staff" && <section className="card p-5"><RemindersCard compact /></section>}
       <section className="card space-y-3 p-5 text-sm">
         <h2 className="font-bold">Install the app</h2>
         <InstallButton variant="card" />
