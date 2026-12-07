@@ -59,7 +59,7 @@ export default function Projects() {
       {visible.length === 0 ? (
         <Empty>{isAdmin ? "No projects yet. Create the first one." : "No projects yet."}</Empty>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((p) => {
             const c = counts[p.id] ?? { open: 0, done: 0 };
             const total = c.open + c.done;

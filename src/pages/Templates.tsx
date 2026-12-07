@@ -29,7 +29,7 @@ export default function Templates() {
           <button className="btn-primary" onClick={() => setPicking(true)}>Use a template</button>
         </>} />
       {tpls.length === 0 ? <Empty>No templates yet.</Empty> : (
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {tpls.map((t) => (
             <article key={t.id} className="card p-4">
               <div className="mb-1 flex items-center gap-2">

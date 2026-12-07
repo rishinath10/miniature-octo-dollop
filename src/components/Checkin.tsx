@@ -171,7 +171,7 @@ function CheckinModal({ mode, state, onClose, onDone }: { mode: "hourly" | "fina
           {mode === "hourly" && (
             <div>
               <span className="label">What's happening?</span>
-              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup">
                 {(tasks.length ? CHOICES : []).map((c) => (
                   <button type="button" key={c.kind} role="radio" aria-checked={kind === c.kind} onClick={() => setKind(c.kind)}
                     className={`rounded-xl px-3 py-2.5 text-left ring-1 transition ${kind === c.kind ? "bg-navy text-cream ring-navy" : "bg-white ring-cream-200 hover:ring-navy/30"}`}>

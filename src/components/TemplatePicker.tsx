@@ -56,7 +56,7 @@ export function TemplatePicker({ open, onClose }: { open: boolean; onClose: () =
           <p className="text-sm text-navy/70">No templates yet. <Link className="font-semibold text-gold-600 underline" to="/templates" onClick={onClose}>Create one</Link>.</p>
         ) : (
           <div className="space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {tpls.map((t) => (
                 <button key={t.id} onClick={() => choose(t)} className="card flex flex-col gap-1 p-4 text-left transition hover:ring-gold/60">
                   <span className="flex items-center gap-2 font-bold"><span className="h-3 w-3 rounded-full" style={{ background: t.color }} />{t.name}</span>
@@ -72,7 +72,7 @@ export function TemplatePicker({ open, onClose }: { open: boolean; onClose: () =
         <form onSubmit={create} className="space-y-3">
           <p className="text-sm text-navy/70">{sel.description}</p>
           <Field label="Project name"><input className="input" required autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Assign all tasks to" hint="You can reassign single tasks later.">
               <select className="input" value={f.assignee} onChange={(e) => setF({ ...f, assignee: e.target.value })}>
                 <option value="">Leave unassigned</option>

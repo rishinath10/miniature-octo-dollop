@@ -129,7 +129,7 @@ export default function Calendar() {
           </div>
         </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-7">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-7">
           {days.map((d) => {
             const key = ymd(d);
             const list = byDay[key] ?? [];
