@@ -10,10 +10,10 @@ import { useOpenTask } from "../components/TaskDrawer";
 import { Avatar, Empty, LoadError, PageHeader, Spinner } from "../components/ui";
 import { CheckinLog } from "../components/CheckinLog";
 import { Linkify } from "../lib/links";
-import type { Activity } from "../lib/types";
+import { leaveLabel, type Activity } from "../lib/types";
 
 const DOT: Record<LiveState, string> = {
-  online: "bg-emerald-500", idle: "bg-amber-500", on_break: "bg-sky-500", offline: "bg-slate-400",
+  online: "bg-emerald-500", idle: "bg-amber-500", on_break: "bg-sky-500", on_leave: "bg-violet-500", offline: "bg-slate-400",
 };
 
 interface Issue { text: string; to?: string; tone: "red" | "amber" }
@@ -53,7 +53,7 @@ export default function Dashboard() {
     if (r.checkin_overdue && !r.clock_out_at) out.push({ text: "Check-in overdue", tone: "red" });
     if (r.checkins_missed > 0) out.push({ text: `Missed ${r.checkins_missed} check-in${r.checkins_missed > 1 ? "s" : ""} today`, tone: "amber" });
     if (r.quiet_hours >= 4) out.push({ text: `Same task, no notes for ${r.quiet_hours} check-ins`, tone: "amber" });
-    if (shouldBeIn && !r.clock_in_at) out.push({ text: dayOver ? "Did not clock in today" : `Not clocked in yet (start ${fmtClock(settings?.start_time)})`, tone: "red" });
+    if (shouldBeIn && !r.clock_in_at && !r.on_leave) out.push({ text: dayOver ? "Did not clock in today" : `Not clocked in yet (start ${fmtClock(settings?.start_time)})`, tone: "red" });
     if (r.status === "idle") out.push({ text: `No activity for ${ago(r.last_activity_at).replace(" ago", "")}`, tone: "amber" });
     if (r.is_late && r.clock_in_at) out.push({ text: `Clocked in late at ${fmtTime(r.clock_in_at)}`, tone: "amber" });
     if (r.forgot_clock_out) out.push({ text: "Forgot to clock out last time", to: `/attendance?staff=${r.staff_id}`, tone: "amber" });
@@ -71,8 +71,8 @@ export default function Dashboard() {
       <PageHeader title="Live status" subtitle={<>{fmtDate(todayLocal(), "EEEE, d MMMM")} · updates automatically</>} />
       {error && <LoadError compact message={error} onRetry={reload} />}
 
-      <div className="mb-5 grid grid-cols-4 gap-2 sm:gap-3">
-        {(["online", "idle", "on_break", "offline"] as const).map((s) => (
+      <div className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-5 sm:gap-3">
+        {(["online", "idle", "on_break", "on_leave", "offline"] as const).map((s) => (
           <div key={s} className="card flex flex-col items-center gap-1 px-1 py-3">
             <div className="text-2xl font-bold tabular-nums sm:text-3xl">{counts[s] ?? 0}</div>
             <LiveBadge state={s} />
@@ -111,7 +111,10 @@ export default function Dashboard() {
                 <Avatar name={r.full_name} size={44} dot={DOT[r.status]} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-bold leading-tight">{r.full_name}</div>
-                  <div className="text-xs text-navy/50">{r.work_mode === "wfh" ? "Working from home" : "Office"}</div>
+                  <div className="text-xs text-navy/50">
+                    {r.work_mode === "wfh" ? "Working from home" : "Office"}
+                    {r.on_leave && <span className="font-semibold text-violet-700"> · {leaveLabel(r.on_leave)}{r.leave_half_day ? ` (${r.leave_half_day === "am" ? "morning" : "afternoon"})` : ""}</span>}
+                  </div>
                 </div>
                 <LiveBadge state={r.status} />
               </div>

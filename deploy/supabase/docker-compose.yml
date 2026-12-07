@@ -3,7 +3,9 @@
 # Trimmed from the official Supabase docker/docker-compose.yml (see UPSTREAM.md):
 #   - Kept: db, auth, rest, realtime, functions, api-gw (Envoy), plus a one-shot `migrate`
 #     service that applies ../../supabase/migrations on every deploy.
-#   - Removed: storage, imgproxy, supavisor (pooler), analytics/logging. Not needed in Phase 1.
+#   - Storage (for medical certificates) uses the local file backend in the named volume
+#     `storage-data`, without image resizing (imgproxy).
+#   - Removed: imgproxy, supavisor (pooler), analytics/logging.
 #   - Studio is optional (COMPOSE_PROFILES=studio) and only listens on 127.0.0.1 for an SSH
 #     tunnel. Its services are named studio-local / studio-meta so the public gateway, which
 #     routes "/" to a host called `studio`, can never reach them.
@@ -184,6 +186,39 @@ services:
     command:
       ["start", "--user-worker-request-idle-timeout", "150000", "--main-service", "/home/deno/functions/main"]
 
+  # File storage (medical certificates). Files are kept in the named volume `storage-data`.
+  storage:
+    image: supabase/storage-api:v1.89.12
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      rest:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://storage:5000/status"]
+      timeout: 5s
+      interval: 5s
+      retries: 10
+      start_period: 10s
+    environment:
+      ANON_KEY: ${ANON_KEY}
+      SERVICE_KEY: ${SERVICE_ROLE_KEY}
+      POSTGREST_URL: http://rest:3000
+      AUTH_JWT_SECRET: ${JWT_SECRET}
+      DATABASE_URL: postgres://supabase_storage_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      STORAGE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      REQUEST_ALLOW_X_FORWARDED_PATH: "true"
+      FILE_SIZE_LIMIT: 10485760
+      STORAGE_BACKEND: file
+      GLOBAL_S3_BUCKET: stub
+      FILE_STORAGE_BACKEND_PATH: /var/lib/storage
+      TENANT_ID: stub
+      REGION: stub
+      ENABLE_IMAGE_TRANSFORMATION: "false"
+    volumes:
+      - storage-data:/var/lib/storage
+
   # Public entry point. Add the domain api.team.ddsmarine.com -> service api-gw, port 8000 in Dokploy.
   api-gw:
     image: envoyproxy/envoy:v1.39.6
@@ -204,6 +239,8 @@ services:
       rest:
         condition: service_started
       realtime:
+        condition: service_started
+      storage:
         condition: service_started
     volumes:
       - ./volumes/api/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
@@ -231,6 +268,8 @@ services:
       db:
         condition: service_healthy
       auth:
+        condition: service_healthy
+      storage:
         condition: service_healthy
     volumes:
       - ../../supabase/migrations:/migrations:ro
@@ -290,6 +329,7 @@ services:
       ENABLED_FEATURES_LOGS_ALL: "false"
 
 volumes:
+  storage-data:
   db-data:
   db-config:
   deno-cache:

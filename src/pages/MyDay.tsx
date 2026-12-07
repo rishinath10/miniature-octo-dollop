@@ -3,7 +3,8 @@ import { useAuth } from "../lib/auth";
 import { unwrap, useLoad, useOnline, useRealtime, useTick } from "../lib/hooks";
 import { errorMessage, isNetworkError, supabase } from "../lib/supabase";
 import { addDaysYmd, fmtClock, fmtDate, fmtDuration, fmtTime, todayIsoDow, todayLocal, workedMinutes } from "../lib/time";
-import type { Attendance, Project, Task } from "../lib/types";
+import { leaveLabel, type Attendance, type LeaveRecord, type Project, type Task } from "../lib/types";
+import { Link } from "react-router-dom";
 import { LateBadge, PriorityBadge, StatusBadge } from "../components/badges";
 import { useOpenTask } from "../components/TaskDrawer";
 import { IconRepeat } from "../components/icons";
@@ -50,6 +51,8 @@ export default function MyDay() {
         .order("due_date", { ascending: true, nullsFirst: false }),
       supabase.from("projects").select("*"),
     ]);
+    const lv = await supabase.from("leave_records").select("*").eq("staff_id", profile!.id).eq("status", "active")
+      .lte("start_date", today).gte("end_date", today).maybeSingle();
     const rows = unwrap(a) as Attendance[];
     // Today's record, or an earlier one still running (work past midnight).
     const staleBefore = Date.now() - 16 * 3600 * 1000;
@@ -61,11 +64,12 @@ export default function MyDay() {
     return {
       att,
       forgot: prev?.auto_closed ? prev : null,
+      leave: (lv.data as LeaveRecord | null) ?? null,
       tasks: unwrap(t) as Task[],
       projects: Object.fromEntries((unwrap(p) as Project[]).map((x) => [x.id, x])) as Record<string, Project>,
     };
   }, [profile?.id]);
-  useRealtime(["attendance", "tasks"], reload, "myday");
+  useRealtime(["attendance", "tasks", "leave_records"], reload, "myday");
 
   const act = async (action: Action) => {
     if (action === "clock_out" && checkin.state?.enabled) return checkin.open("final");
@@ -92,7 +96,8 @@ export default function MyDay() {
   };
 
   if (!data) return error ? <LoadError message={error} onRetry={reload} /> : <Spinner />;
-  const { att, forgot, tasks, projects } = data;
+  const { att, forgot, tasks, projects, leave } = data;
+  const fullLeave = !!leave && leave.half_day === "none" && !att;
 
   const onLunch = !!att?.lunch_start_at && !att.lunch_end_at;
   const out = !!att?.clock_out_at;
@@ -102,17 +107,20 @@ export default function MyDay() {
   const inProgress = tasks.filter((t) => t.status === "in_progress" && !(t.due_date && t.due_date <= today));
   const isWorkDay = settings ? settings.work_days.includes(todayIsoDow()) : true;
 
-  const state = !att ? { label: "Not clocked in", dot: "bg-slate-400" }
+  const state = fullLeave ? { label: "On leave", dot: "bg-violet-400" }
+    : !att ? { label: "Not clocked in", dot: "bg-slate-400" }
     : out ? { label: "Clocked out", dot: "bg-slate-400" }
     : onLunch ? { label: "On lunch", dot: "bg-sky-400" }
     : { label: "Working", dot: "bg-emerald-400" };
 
-  const headline = !att ? (isWorkDay ? "Ready to start?" : "Not a work day")
+  const headline = fullLeave ? "You're on leave today"
+    : !att ? (isWorkDay ? "Ready to start?" : "Not a work day")
     : out ? "Done for today"
     : onLunch ? "Enjoy your lunch"
     : "You're clocked in";
 
-  const sub = !att
+  const sub = fullLeave ? <>{leaveLabel(leave!.type)}{leave!.end_date > today ? ` until ${fmtDate(leave!.end_date, "EEE d MMM")}` : ""}. {leave!.type === "sick" || leave!.type === "hospitalisation" ? "Get well soon." : "Enjoy your time off."} Clock-in is off for today.</>
+    : !att
     ? (isWorkDay ? <>Work hours are {fmtClock(settings?.start_time)} – {fmtClock(settings?.end_time)}.</> : <>You can still clock in if you're working today.</>)
     : out ? <>You worked <b>{fmtDuration(workedMinutes(att))}</b>.</>
     : onLunch ? <>Lunch started at {fmtTime(att.lunch_start_at)}. Tap below when you're back.</>
@@ -141,7 +149,8 @@ export default function MyDay() {
           <p className="mt-1 text-cream/75">{sub}</p>
 
           <div className="mt-5 grid gap-3" style={{ gridTemplateColumns: !att || onLunch || out || att.lunch_start_at ? "1fr" : "1fr 1fr" }}>
-            {!att && <ActionButton tone="gold" label="Clock in" busy={busy === "clock_in"} disabled={!!busy || !online} onClick={() => act("clock_in")} />}
+            {fullLeave && <Link to="/leave" className="flex h-16 items-center justify-center rounded-2xl bg-cream text-lg font-bold text-navy">View my leave</Link>}
+            {!att && !fullLeave && <ActionButton tone="gold" label="Clock in" busy={busy === "clock_in"} disabled={!!busy || !online} onClick={() => act("clock_in")} />}
             {att && !out && !onLunch && !att.lunch_start_at && (
               <ActionButton tone="light" label="Start lunch" busy={busy === "start_lunch"} disabled={!!busy || !online} onClick={() => act("start_lunch")} />
             )}
@@ -150,6 +159,9 @@ export default function MyDay() {
               <ActionButton tone={att.lunch_start_at ? "gold" : "outline"} label="Clock out" busy={busy === "clock_out"} disabled={!!busy || !online} onClick={() => act("clock_out")} />
             )}
           </div>
+          {leave && leave.half_day !== "none" && (
+            <p className="mt-3 text-sm text-violet-200">Half day leave this {leave.half_day === "am" ? "morning" : "afternoon"} ({leaveLabel(leave.type)}).</p>
+          )}
           {!online && !out && <p className="mt-3 text-sm text-amber-200">You're offline. Reconnect to clock in or out.</p>}
           {att && !out && !onLunch && checkin.state?.enabled && checkin.state.due_at && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/10 px-4 py-3 text-sm">

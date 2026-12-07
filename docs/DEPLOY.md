@@ -126,7 +126,7 @@ For **Supabase**, log the VPS in to Docker Hub with a free account (`docker logi
 
 ## 6. Backups
 
-`deploy/supabase/backup.sh` dumps the whole database (app data and logins), gzips it, and keeps 14 days of dumps. It was tested by restoring a dump into a fresh Supabase database: users, data, all 23 security policies and the triggers came back intact.
+`deploy/supabase/backup.sh` dumps the whole database (app data and logins) and archives uploaded files (medical certificates), gzips both, and keeps 14 days of backups. It was tested by restoring a dump into a fresh Supabase database: users, data, all 23 security policies and the triggers came back intact.
 
 Set it up on the VPS:
 

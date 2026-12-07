@@ -162,7 +162,7 @@ export interface Person {
   deleted: boolean;
 }
 
-export type LiveState = "online" | "idle" | "on_break" | "offline";
+export type LiveState = "online" | "idle" | "on_break" | "on_leave" | "offline";
 
 export interface LiveStatus {
   staff_id: string;
@@ -191,6 +191,8 @@ export interface LiveStatus {
   checkins_on_time: number;
   checkins_missed: number;
   quiet_hours: number;
+  on_leave: LeaveType | null;
+  leave_half_day: "am" | "pm" | null;
 }
 
 export const STATUSES: { key: TaskStatus; label: string }[] = [
@@ -248,3 +250,36 @@ export interface TemplateTask {
   checklist: string[];
   position: number;
 }
+
+export type LeaveType = "annual" | "sick" | "emergency" | "hospitalisation" | "compassionate" | "maternity" | "paternity" | "unpaid" | "other";
+export type HalfDay = "none" | "am" | "pm";
+
+export interface LeaveRecord {
+  id: string;
+  staff_id: string;
+  type: LeaveType;
+  start_date: string;
+  end_date: string;
+  half_day: HalfDay;
+  reason: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+  status: "active" | "cancelled";
+  created_by: string | null;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  created_at: string;
+}
+
+export const LEAVE_TYPES: { key: LeaveType; label: string }[] = [
+  { key: "annual", label: "Annual leave" },
+  { key: "sick", label: "Sick leave (MC)" },
+  { key: "emergency", label: "Emergency leave" },
+  { key: "hospitalisation", label: "Hospitalisation" },
+  { key: "compassionate", label: "Compassionate leave" },
+  { key: "maternity", label: "Maternity leave" },
+  { key: "paternity", label: "Paternity leave" },
+  { key: "unpaid", label: "Unpaid leave" },
+  { key: "other", label: "Other" },
+];
+export const leaveLabel = (t: string | null | undefined) => LEAVE_TYPES.find((x) => x.key === t)?.label ?? "Leave";

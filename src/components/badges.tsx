@@ -5,6 +5,7 @@ const LIVE: Record<LiveState, { label: string; cls: string; dot: string }> = {
   online: { label: "Online", cls: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
   idle: { label: "Idle", cls: "bg-amber-100 text-amber-800", dot: "bg-amber-500" },
   on_break: { label: "On break", cls: "bg-sky-100 text-sky-800", dot: "bg-sky-500" },
+  on_leave: { label: "On leave", cls: "bg-violet-100 text-violet-800", dot: "bg-violet-500" },
   offline: { label: "Offline", cls: "bg-slate-200 text-slate-600", dot: "bg-slate-400" },
 };
 
