@@ -15,6 +15,7 @@ import Staff from "./pages/Staff";
 import Account from "./pages/Account";
 import Templates from "./pages/Templates";
 import Leave from "./pages/Leave";
+import Reports from "./pages/Reports";
 import SetPassword from "./pages/SetPassword";
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
         {isAdmin && <Route path="templates" element={<Templates />} />}
         <Route path="attendance" element={<Attendance />} />
         <Route path="leave" element={<Leave />} />
+        {isAdmin && <Route path="reports" element={<Reports />} />}
         {isSuperAdmin && <Route path="settings" element={<Settings />} />}
         {isSuperAdmin && <Route path="staff" element={<Staff />} />}
         <Route path="account" element={<Account />} />

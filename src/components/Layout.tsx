@@ -6,7 +6,7 @@ import { Avatar } from "./ui";
 import { supabase } from "../lib/supabase";
 import { ROLE_LABEL } from "../lib/types";
 import {
-  IconBoard, IconCalendar, IconClock, IconLeave, IconFolder, IconList, IconMore, IconPulse, IconSettings, IconUser, IconUsers,
+  IconBoard, IconCalendar, IconClock, IconLeave, IconFolder, IconList, IconMore, IconPulse, IconReport, IconSettings, IconUser, IconUsers,
 } from "./icons";
 import { TaskDrawer } from "./TaskDrawer";
 import { InstallBanner, InstallButton } from "./InstallBanner";
@@ -27,6 +27,7 @@ export function useNavItems() {
     { to: "/attendance", label: "Attendance", icon: IconList },
     { to: "/leave", label: "Leave", icon: IconLeave },
   );
+  if (isAdmin) items.push({ to: "/reports", label: "Reports", icon: IconReport });
   if (isSuperAdmin) {
     items.push({ to: "/staff", label: "Staff", icon: IconUsers }, { to: "/settings", label: "Settings", icon: IconSettings });
   }
